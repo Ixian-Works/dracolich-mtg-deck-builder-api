@@ -57,13 +57,13 @@ class SixtyCardFormatRuleSetTest {
                 .cards(List.of(card("Mountain", 60, MAINBOARD))).build())).containsExactly("no_commander");
     }
 
-    @Disabled("Not handled: cards whose text allows more than four copies")
+    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#41: cards whose text allows more than four copies")
     @Test
     void cardsThatAllowMoreThanFour() {
         assertThat(rulesBrokenBy(card("Swamp", 30, MAINBOARD), card("Relentless Rats", 30, MAINBOARD), card("Seven Dwarves", 7, MAINBOARD))).isEmpty();
     }
 
-    @Disabled("Not handled: an entry with no board isn't counted as main deck")
+    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#42: an entry with no board isn't counted as main deck")
     @Test
     void anEntrySavedWithoutABoardIsMainDeck() {
         assertThat(rulesBrokenBy(card("Mountain", 60, null))).isEmpty();

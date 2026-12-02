@@ -84,14 +84,14 @@ class CommanderRuleSetTest {
 
     // ---- What the rule set doesn't do yet ----
 
-    @Disabled("Not handled: cards whose text allows any number of copies")
+    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#41: cards whose text allows any number of copies")
     @ParameterizedTest
     @ValueSource(strings = {"Relentless Rats", "Persistent Petitioners", "Dragon's Approach"})
     void cardsThatAllowAnyNumberOfCopies(String name) {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card(name, 20, MAINBOARD)))).isEmpty();
     }
 
-    @Disabled("Not handled: Seven Dwarves allows up to seven copies")
+    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#41: Seven Dwarves allows up to seven copies")
     @Test
     void sevenDwarvesUpToSeven() {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Seven Dwarves", 7, MAINBOARD, Color.R)))).isEmpty();
@@ -102,13 +102,13 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Seven Dwarves", 8, MAINBOARD, Color.R)))).containsExactly("singleton");
     }
 
-    @Disabled("Not handled: any two commanders are accepted, whether or not they can be paired")
+    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#44: any two commanders are accepted, whether or not they can be paired")
     @Test
     void twoCommandersWithNoPairingAbility() {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko, Mob Boss"), red("Purphoros, God of the Forge"))))).isNotEmpty();
     }
 
-    @Disabled("Not handled: the check reads a card's colours, not its colour identity")
+    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#43: the check reads a card's colours, not its colour identity")
     @Test
     void theIdentityCountsAndNotOnlyTheColours() {
         // A commander whose identity is wider than its colours, as with a two-faced one.
@@ -117,7 +117,7 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(twoFaced), card("Counterspell", 1, MAINBOARD, Color.U)))).isEmpty();
     }
 
-    @Disabled("Not handled: a colourless card with a coloured identity passes")
+    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#43: a colourless card with a coloured identity passes")
     @Test
     void aColourlessCardWithAColouredIdentityIsOutside() {
         DeckCardEntity signet = card("Azorius Signet", 1, MAINBOARD);
@@ -125,7 +125,7 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), signet))).containsExactly("color_identity");
     }
 
-    @Disabled("Not handled: the maybe board counts toward the size, the copies and the colours")
+    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#42: the maybe board counts toward the size, the copies and the colours")
     @Test
     void theMaybeBoardIsNotInTheDeck() {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Counterspell", 2, MAYBE_BOARD, Color.U)))).isEmpty();

@@ -72,7 +72,7 @@ class DeckStatsNumbersTest {
                 .singleElement().asString().startsWith("High average mana value (4.52)");
     }
 
-    @Disabled("Not handled: the low-land warning is skipped when there are no lands at all")
+    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#45: the low-land warning is skipped when there are no lands at all")
     @Test
     void aDeckWithNoLandsIsWarnedAbout() {
         assertThat(stats(spells(60)).warnings()).isNotEmpty();
