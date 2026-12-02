@@ -14,11 +14,21 @@ public class FormatRuleSetRegistry {
 
     public FormatRuleSetRegistry() {
         rules = new EnumMap<>(Format.class);
-        rules.put(Format.COMMANDER, new CommanderRuleSet());
-        rules.put(Format.STANDARD, new SixtyCardFormatRuleSet(Format.STANDARD));
-        rules.put(Format.MODERN, new SixtyCardFormatRuleSet(Format.MODERN));
-        rules.put(Format.PIONEER, new SixtyCardFormatRuleSet(Format.PIONEER));
-        rules.put(Format.PAUPER, new SixtyCardFormatRuleSet(Format.PAUPER));
+        for (Format format : Format.values()) {
+            rules.put(format, ruleSetFor(format));
+        }
+    }
+
+    /** No default: a format added to the library's enum doesn't compile here until it has its rules. */
+    private static FormatRuleSet ruleSetFor(Format format) {
+        return switch (format) {
+            case COMMANDER, DUEL, PRE_DH, PAUPER_COMMANDER, BRAWL, HISTORIC_BRAWL -> new CommanderRuleSet(format, 100);
+            // Oathbreaker's 60 count the oathbreaker and its signature spell, held as the two commanders.
+            case STANDARD_BRAWL, OATHBREAKER -> new CommanderRuleSet(format, 60);
+            case GLADIATOR -> new SingletonFormatRuleSet(format, 100);
+            case STANDARD, PIONEER, MODERN, LEGACY, VINTAGE, PAUPER, PENNY, HISTORIC, ALCHEMY, EXPLORER, TIMELESS,
+                 OLDSCHOOL, PREMODERN, FUTURE -> new SixtyCardFormatRuleSet(format);
+        };
     }
 
     public Optional<FormatRuleSet> get(Format format) {
