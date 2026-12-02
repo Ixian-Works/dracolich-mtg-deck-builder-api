@@ -47,7 +47,8 @@ class SixtyCardFormatRuleSetTest {
     void fourCopiesAcrossTheMainDeckAndTheSideboard() {
         assertThat(rulesBrokenBy(card("Mountain", 60, MAINBOARD), card("Bolt", 3, MAINBOARD), card("Bolt", 1, SIDEBOARD))).isEmpty();
         assertThat(rulesBrokenBy(card("Mountain", 60, MAINBOARD), card("Bolt", 3, MAINBOARD), card("Bolt", 2, SIDEBOARD))).containsExactly("four_of");
-        // The maybe board isn't in the deck.
+        // The maybe board isn't in the deck, nor does it fill one up.
+        assertThat(rulesBrokenBy(card("Mountain", 59, MAINBOARD), card("Island", 5, MAYBE_BOARD))).containsExactly("mainboard_size");
         assertThat(rulesBrokenBy(card("Mountain", 60, MAINBOARD), card("Bolt", 4, MAINBOARD), card("Bolt", 4, MAYBE_BOARD))).isEmpty();
     }
 
@@ -63,7 +64,6 @@ class SixtyCardFormatRuleSetTest {
         assertThat(rulesBrokenBy(card("Swamp", 30, MAINBOARD), card("Relentless Rats", 30, MAINBOARD), card("Seven Dwarves", 7, MAINBOARD))).isEmpty();
     }
 
-    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#42: an entry with no board isn't counted as main deck")
     @Test
     void anEntrySavedWithoutABoardIsMainDeck() {
         assertThat(rulesBrokenBy(card("Mountain", 60, null))).isEmpty();

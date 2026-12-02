@@ -1,5 +1,7 @@
 package dm.dracolich.deckBuilder.core.validation;
 
+import dm.dracolich.deckBuilder.core.cards.DeckCards;
+import dm.dracolich.deckBuilder.dto.enums.CardCategory;
 import dm.dracolich.deckBuilder.core.stats.DeckStatsCalculator;
 import dm.dracolich.deckBuilder.data.entity.DeckCardEntity;
 import dm.dracolich.deckBuilder.data.entity.DeckEntity;
@@ -13,6 +15,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
+/** Commander: 100 cards counting the commanders. It has no sideboard, so only the mainboard is checked. */
 public class CommanderRuleSet implements FormatRuleSet {
 
     private static final int DECK_SIZE = 100;
@@ -53,7 +56,7 @@ public class CommanderRuleSet implements FormatRuleSet {
     }
 
     private void validateDeckSize(DeckEntity deck, List<ValidationViolationDto> violations) {
-        int total = totalCardCount(deck);
+        int total = DeckCards.copies(DeckCards.mainDeck(deck));
         if (total != DECK_SIZE) {
             int commanderCount = deck.getCommander() == null ? 0
                     : deck.getCommander().stream()
@@ -70,8 +73,7 @@ public class CommanderRuleSet implements FormatRuleSet {
     }
 
     private void validateSingleton(DeckEntity deck, List<ValidationViolationDto> violations) {
-        if (deck.getCards() == null) return;
-        for (DeckCardEntity card : deck.getCards()) {
+        for (DeckCardEntity card : DeckCards.on(deck, CardCategory.MAINBOARD)) {
             int count = card.getCount() != null ? card.getCount() : 1;
             if (count > 1 && !DeckStatsCalculator.isBasicLand(card)) {
                 violations.add(new ValidationViolationDto(
@@ -85,14 +87,13 @@ public class CommanderRuleSet implements FormatRuleSet {
 
     private void validateColorIdentity(DeckEntity deck, List<ValidationViolationDto> violations) {
         if (deck.getCommander() == null || deck.getCommander().isEmpty()) return;
-        if (deck.getCards() == null) return;
 
         Set<Color> identity = EnumSet.noneOf(Color.class);
         for (DeckCardEntity c : deck.getCommander()) {
             if (c.getColors() != null) identity.addAll(c.getColors());
         }
 
-        for (DeckCardEntity card : deck.getCards()) {
+        for (DeckCardEntity card : DeckCards.on(deck, CardCategory.MAINBOARD)) {
             if (card.getColors() == null || card.getColors().isEmpty()) continue;
             for (Color color : card.getColors()) {
                 if (!identity.contains(color)) {
@@ -105,20 +106,5 @@ public class CommanderRuleSet implements FormatRuleSet {
                 }
             }
         }
-    }
-
-    private int totalCardCount(DeckEntity deck) {
-        int total = 0;
-        if (deck.getCommander() != null) {
-            for (DeckCardEntity c : deck.getCommander()) {
-                total += c.getCount() != null ? c.getCount() : 1;
-            }
-        }
-        if (deck.getCards() != null) {
-            for (DeckCardEntity c : deck.getCards()) {
-                total += c.getCount() != null ? c.getCount() : 1;
-            }
-        }
-        return total;
     }
 }
