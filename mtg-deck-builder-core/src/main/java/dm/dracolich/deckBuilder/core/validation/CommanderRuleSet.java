@@ -90,16 +90,15 @@ public class CommanderRuleSet implements FormatRuleSet {
 
         Set<Color> identity = EnumSet.noneOf(Color.class);
         for (DeckCardEntity c : deck.getCommander()) {
-            if (c.getColors() != null) identity.addAll(c.getColors());
+            identity.addAll(DeckCards.identityOf(c));
         }
 
         for (DeckCardEntity card : DeckCards.on(deck, CardCategory.MAINBOARD)) {
-            if (card.getColors() == null || card.getColors().isEmpty()) continue;
-            for (Color color : card.getColors()) {
+            for (Color color : DeckCards.identityOf(card)) {
                 if (!identity.contains(color)) {
                     violations.add(new ValidationViolationDto(
                             "color_identity",
-                            card.getName() + " has color " + color + " outside commander's identity " + identity,
+                            card.getName() + " has " + color + " in its color identity, outside the commander's " + identity,
                             card.getName(),
                             ValidationSeverity.ERROR));
                     break;

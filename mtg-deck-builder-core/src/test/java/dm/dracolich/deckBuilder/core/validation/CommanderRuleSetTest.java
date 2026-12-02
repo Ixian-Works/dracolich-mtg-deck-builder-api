@@ -88,6 +88,13 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Counterspell", 2, SIDEBOARD, Color.U)))).isEmpty();
     }
 
+    @Test
+    void anEntrySavedBeforeIdentityWasRecordedFallsBackToItsColours() {
+        DeckCardEntity old = card("Counterspell", 1, MAINBOARD, Color.U);
+        old.setColorIdentity(null);
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), old))).containsExactly("color_identity");
+    }
+
     // ---- What the rule set doesn't do yet ----
 
     @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#41: cards whose text allows any number of copies")
@@ -114,7 +121,6 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko, Mob Boss"), red("Purphoros, God of the Forge"))))).isNotEmpty();
     }
 
-    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#43: the check reads a card's colours, not its colour identity")
     @Test
     void theIdentityCountsAndNotOnlyTheColours() {
         // A commander whose identity is wider than its colours, as with a two-faced one.
@@ -123,7 +129,6 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(twoFaced), card("Counterspell", 1, MAINBOARD, Color.U)))).isEmpty();
     }
 
-    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#43: a colourless card with a coloured identity passes")
     @Test
     void aColourlessCardWithAColouredIdentityIsOutside() {
         DeckCardEntity signet = card("Azorius Signet", 1, MAINBOARD);
