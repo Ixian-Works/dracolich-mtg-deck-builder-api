@@ -5,19 +5,24 @@ import dm.dracolich.deckBuilder.dto.DeckAiResultDto;
 import dm.dracolich.deckBuilder.integration.CallerToken;
 import dm.dracolich.deckBuilder.web.controller.AiController;
 import dm.dracolich.forge.controller.ControllerAdvice;
+import dm.dracolich.forge.security.AnonCookieFilter;
+import dm.dracolich.forge.security.JwtAuthenticationWebFilter;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.AnnotationAwareOrderComparator;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.server.WebFilter;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -42,12 +47,17 @@ class CallerTokenFilterTest {
         DeckAiService service = mock(DeckAiService.class);
         when(service.suggestForDeck("d")).thenReturn(aiApi.get().uri("http://ai-api/").retrieve().toBodilessEntity()
                 .thenReturn(DeckAiResultDto.builder().summary("ok").build()));
-        return WebTestClient.bindToController(new AiController(service))
-                .webFilter(config.jwtFilter(token -> token.startsWith("good") ? Mono.just(claims)
-                                : Mono.error(new IllegalArgumentException("bad token"))),
-                        new CallerTokenFilter(),
+        // Sorted by their own order, as Spring does with the service's filters.
+        WebFilter[] filters = Stream.of(
                         config.anonCookieFilter(config.anonCookieSigner("a-test-cookie-secret-that-is-long-enough"),
-                                Duration.ofHours(24), false))
+                                Duration.ofHours(24), false),
+                        new CallerTokenFilter(),
+                        config.jwtFilter(token -> token.startsWith("good") ? Mono.just(claims)
+                                : Mono.error(new IllegalArgumentException("bad token"))))
+                .sorted(AnnotationAwareOrderComparator.INSTANCE)
+                .toArray(WebFilter[]::new);
+        return WebTestClient.bindToController(new AiController(service))
+                .webFilter(filters)
                 .controllerAdvice(new ControllerAdvice())
                 .build();
     }
@@ -70,5 +80,13 @@ class CallerTokenFilterTest {
         suggest(null).expectStatus().isUnauthorized();
         suggest("Bearer bad").expectStatus().isUnauthorized();
         assertThat(sent).isEmpty();
+    }
+
+    /** Before forge's filter it would not know the player, and no call would carry a token. */
+    @Test
+    void itComesBetweenForgesTwoFilters() {
+        assertThat(new CallerTokenFilter().getOrder())
+                .isGreaterThan(JwtAuthenticationWebFilter.ORDER)
+                .isLessThan(AnonCookieFilter.ORDER);
     }
 }
