@@ -251,6 +251,11 @@ and the colour identity from that flag. A `BUILD` session is never used: ai-api 
 a commander name, and keeps only the commander of one. ai-api takes the first flagged card as the
 commander, so for partners it knows one and the colour identity of that one.
 
+**Every call to ai-api carries the calling player's own access token.** `CallerTokenFilter` puts it in the
+request's reactive context and `CallerToken.forward()` puts it on the call. Without one there is no call.
+ai-api refuses callers without it from Ixian-Works/dracolich-ai-api#22 on, and ignored it before, so
+**release this service first and ai-api after it**.
+
 ai-api's failures have their own codes and are never reported as library errors
 (`DracolichAiClient`, `integration/helpers/ErrorUtil`):
 
@@ -258,6 +263,7 @@ ai-api's failures have their own codes and are never reported as library errors
 |---|---|---|
 | 422 (the model declined) | 422 | `DMD040`, then ai-api's own (`DMD037`) |
 | 429 (rate limited) | 429 | `DMD040`, then ai-api's own (`DMD038`) |
+| 401 (the token expired while the assistant worked) | 401 | `DMD040`, then ai-api's own if it sent any |
 | any other 4xx | 502, because the request was deck-builder's and not the caller's | `DMD040`, then ai-api's own |
 | 5xx, or a body that is not an envelope | 503 | `DMD041`, then ai-api's own if it sent any (`DMD039`) |
 
@@ -294,7 +300,7 @@ Shared `paginated(criteria, page, size, sort)` helper does the count + find + `P
 | DMD036 | Deck already claimed (returns 409) |
 | DMD044 | Invalid deck change, such as a count below 1 or more than two commanders (returns 400) |
 | DMD048 | The deck was changed by other requests three times in a row during an edit (returns 409) |
-| DMD040 | ai-api rejected the request (422 and 429 pass through; any other 4xx returns 502) |
+| DMD040 | ai-api rejected the request (401, 422 and 429 pass through; any other 4xx returns 502) |
 | DMD041 | ai-api unavailable (returns 503) |
 | DMD042 | The deck has no cards to send to the AI (returns 422) |
 
@@ -366,7 +372,7 @@ All originally-scoped Phase 3 endpoints have shipped. Outstanding work is harden
 | `application-prod.yml` | DEFERRED | Helm/ArgoCD phase (Azure AKS) |
 | Rate limiting | DEFERRED | Spring Cloud Gateway phase |
 | Banned-list validation | DEFERRED | Would need per-card legality lookups |
-| ai-api auth | DEFERRED | ai-api has no auth on any endpoint; mitigated only by it being cluster-internal behind this service. A launch blocker, not permanent debt. |
+| ai-api auth | IN PROGRESS | This service forwards the player's token. ai-api checks it from Ixian-Works/dracolich-ai-api#22 on; the `NetworkPolicy` waits with the cluster work (Ixian-Works/dracolich-ai-api#15). |
 
 ## Implementation Notes
 

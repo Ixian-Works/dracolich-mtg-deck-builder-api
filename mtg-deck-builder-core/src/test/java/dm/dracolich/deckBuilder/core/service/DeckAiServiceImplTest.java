@@ -9,6 +9,7 @@ import dm.dracolich.deckBuilder.data.entity.DeckEntity;
 import dm.dracolich.deckBuilder.data.repository.DeckRepository;
 import dm.dracolich.deckBuilder.dto.DeckAiResultDto;
 import dm.dracolich.deckBuilder.dto.enums.CardCategory;
+import dm.dracolich.deckBuilder.integration.CallerToken;
 import dm.dracolich.deckBuilder.integration.DracolichAiClient;
 import dm.dracolich.deckBuilder.integration.config.AiApiConfig;
 import dm.dracolich.forge.error.ApiError;
@@ -45,6 +46,7 @@ class DeckAiServiceImplTest {
 
     private static final String DECK_ID = "deck-1";
     private static final String OWNER = "user-owner";
+    private static final String TOKEN = "the-players-token";
     private static final String ATRAXA = "Atraxa, Praetors' Voice";
 
     private StubAiApi aiApi;
@@ -295,6 +297,58 @@ class DeckAiServiceImplTest {
         assertThat(aiApi.requests).isEmpty();
     }
 
+    // ---------- Who it is sent for ----------
+
+    @Test
+    void everyCallToAiApiCarriesTheCallersOwnToken() {
+        deckExists(modernDeck());
+
+        StepVerifier.create(asOwner(service.suggestForDeck(DECK_ID))).expectNextCount(1).verifyComplete();
+
+        assertThat(aiApi.requests).containsExactly(
+                "POST /agent/session", "POST /agent/chat", "GET /agent/session/" + StubAiApi.SESSION_ID);
+        assertThat(aiApi.authorizations).hasSize(3).containsOnly("Bearer " + TOKEN);
+    }
+
+    @Test
+    void withoutATokenAiApiIsNeverCalled() {
+        deckExists(modernDeck());
+
+        StepVerifier.create(service.suggestForDeck(DECK_ID)
+                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(
+                                new TestingAuthenticationToken(Principal.user(OWNER), null))))
+                .expectErrorSatisfies(e -> assertThat(((ResponseException) e).getHttpStatus())
+                        .isEqualTo(HttpStatus.UNAUTHORIZED))
+                .verify();
+
+        assertThat(aiApi.requests).isEmpty();
+    }
+
+    @Test
+    void aGuestIsRefusedHereAndAiApiIsNeverCalled() {
+        deckExists(modernDeck());
+
+        StepVerifier.create(service.suggestForDeck(DECK_ID)
+                        .contextWrite(ReactiveSecurityContextHolder.withAuthentication(
+                                new TestingAuthenticationToken(Principal.anon("guest"), null))))
+                .expectErrorSatisfies(e -> assertThat(((ResponseException) e).getHttpStatus())
+                        .isEqualTo(HttpStatus.UNAUTHORIZED))
+                .verify();
+
+        assertThat(aiApi.requests).isEmpty();
+    }
+
+    @Test
+    void aTokenAiApiNoLongerAcceptsIsA401AndNotA502() {
+        deckExists(modernDeck());
+        aiApi.chatFails(401, "DMD054", "Sign in to use the assistant");
+
+        StepVerifier.create(asOwner(service.suggestForDeck(DECK_ID)))
+                .expectErrorSatisfies(e -> assertThat(((ResponseException) e).getHttpStatus())
+                        .isEqualTo(HttpStatus.UNAUTHORIZED))
+                .verify();
+    }
+
     // ---------- Fixtures ----------
 
     private List<Function<String, Mono<DeckAiResultDto>>> operations() {
@@ -351,8 +405,11 @@ class DeckAiServiceImplTest {
     }
 
     private static <T> Mono<T> asOwner(Mono<T> call) {
-        return call.contextWrite(ReactiveSecurityContextHolder.withAuthentication(
-                new TestingAuthenticationToken(Principal.user(OWNER), null)));
+        return call
+                .contextWrite(ReactiveSecurityContextHolder.withAuthentication(
+                        new TestingAuthenticationToken(Principal.user(OWNER), null)))
+                // What CallerTokenFilter does for a signed-in player's request.
+                .contextWrite(context -> CallerToken.put(context, TOKEN));
     }
 
     private JsonNode onlySessionRequest() {
