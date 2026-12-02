@@ -10,6 +10,8 @@ import dm.dracolich.deckBuilder.dto.DeckValidationDto;
 import dm.dracolich.deckBuilder.dto.ImportValidateRequest;
 import dm.dracolich.deckBuilder.dto.ValidationViolationDto;
 import dm.dracolich.deckBuilder.dto.enums.CardCategory;
+import dm.dracolich.deckBuilder.dto.enums.UncheckedReason;
+import dm.dracolich.deckBuilder.dto.enums.ValidationSeverity;
 import dm.dracolich.deckBuilder.dto.enums.Visibility;
 import dm.dracolich.deckBuilder.integration.DracolichMtgLibraryClient;
 import dm.dracolich.forge.exception.ResponseException;
@@ -24,6 +26,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import reactor.core.publisher.Mono;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -88,7 +91,19 @@ class DeckServiceImplLegalityTest {
     void withTheLibraryDownTheRestIsCheckedAndAWarningSaysWhatWasNot() {
         when(library.resolveCards(anyList()))
                 .thenReturn(Mono.error(new ResponseException("down", List.of(), HttpStatus.SERVICE_UNAVAILABLE)));
-        assertThat(validateSavedDeck().violations()).extracting(ValidationViolationDto::rule).containsExactly("legality_unknown");
+        DeckValidationDto validation = validateSavedDeck();
+        assertThat(validation.valid()).isTrue();
+        assertThat(validation.violations()).singleElement().satisfies(v -> {
+            assertThat(v.rule()).isEqualTo("legality_unknown");
+            assertThat(v.unchecked().all()).isTrue();
+            assertThat(v.unchecked().reason()).isEqualTo(UncheckedReason.LIBRARY_UNAVAILABLE);
+        });
+        // The names the app reads them by; a violation about anything else has no such field.
+        JsonMapper json = JsonMapper.builder().build();
+        assertThat(json.writeValueAsString(validation.violations().get(0)))
+                .contains("\"unchecked\":{\"all\":true,\"count\":2,\"card_names\":[\"Mox Opal\",\"Mountain\"],\"reason\":\"LIBRARY_UNAVAILABLE\"}");
+        assertThat(json.writeValueAsString(new ValidationViolationDto("banned", "m", "c", ValidationSeverity.ERROR)))
+                .doesNotContain("unchecked");
     }
 
     @Test

@@ -224,6 +224,11 @@ is part of it. A card the library has no answer for is never called illegal: one
 **warning** says what wasn't checked, and the deck can still be valid. That is also the answer when the
 library can't be reached.
 
+The warning carries `unchecked`, for the app to word it (it never prints a service's sentence):
+`{all, count, card_names, reason}`. `count` is different cards, not copies. `reason` is
+`FORMAT_HAS_NO_DATA` (permanent, until an import brings some), `CARDS_HAVE_NO_DATA` (these cards, in a
+format others have data for) or `LIBRARY_UNAVAILABLE` (passing). A warning is never counted as a problem.
+
 - The library drops Scryfall's `standardbrawl`, `paupercommander` and `predh` today, and Scryfall has no
   `EXPLORER` or `HISTORIC_BRAWL`. Those five formats answer with the warning.
 

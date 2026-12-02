@@ -3,8 +3,10 @@ package dm.dracolich.deckBuilder.core.validation;
 import dm.dracolich.deckBuilder.core.cards.DeckCards;
 import dm.dracolich.deckBuilder.data.entity.DeckCardEntity;
 import dm.dracolich.deckBuilder.data.entity.DeckEntity;
+import dm.dracolich.deckBuilder.dto.UncheckedCardsDto;
 import dm.dracolich.deckBuilder.dto.ValidationViolationDto;
 import dm.dracolich.deckBuilder.dto.enums.CardCategory;
+import dm.dracolich.deckBuilder.dto.enums.UncheckedReason;
 import dm.dracolich.deckBuilder.dto.enums.ValidationSeverity;
 import dm.dracolich.mtgLibrary.dto.CardDto;
 import dm.dracolich.mtgLibrary.dto.enums.Format;
@@ -14,6 +16,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -33,11 +36,31 @@ public final class LegalityRules {
     }
 
     /**
-     * @param library the library's cards by id; a card missing here is one it has no answer for
-     * @param boards  the boards that are part of a deck in this format, besides the commanders
+     * What the library said about a deck's cards.
+     *
+     * @param cards    the cards it has, by id
+     * @param answered false when it could not be reached
+     */
+    public record Library(Map<String, CardDto> cards, boolean answered) {
+
+        public static Library of(Map<String, CardDto> cards) {
+            return new Library(cards, true);
+        }
+
+        public static Library unavailable() {
+            return new Library(Map.of(), false);
+        }
+
+        private CardDto card(String id) {
+            return id == null ? null : cards.get(id);
+        }
+    }
+
+    /**
+     * @param boards the boards that are part of a deck in this format, besides the commanders
      */
     public static List<ValidationViolationDto> check(DeckEntity deck, Format format, Set<CardCategory> boards,
-                                                     Map<String, CardDto> library) {
+                                                     Library library) {
         // One entry per card: the same card can be in the main deck and the sideboard.
         Map<String, DeckCardEntity> cards = new LinkedHashMap<>();
         Map<String, Integer> copies = new LinkedHashMap<>();
@@ -49,14 +72,14 @@ public final class LegalityRules {
         }
 
         List<ValidationViolationDto> violations = new ArrayList<>();
-        List<String> unknown = new ArrayList<>();
+        List<DeckCardEntity> unknown = new ArrayList<>();
         String in = FormatNames.of(format);
         cards.forEach((id, card) -> {
-            CardDto known = library.get(id);
+            CardDto known = library.card(id);
             Legality legality = known == null || known.getLegalities() == null ? null : known.getLegalities().get(format);
             String name = card.getName();
             switch (legality) {
-                case null -> unknown.add(name);
+                case null -> unknown.add(card);
                 case BANNED -> violations.add(error("banned", name + " is banned in " + in, name));
                 case NOT_LEGAL -> violations.add(error("not_legal", name + " is not legal in " + in, name));
                 case RESTRICTED -> {
@@ -73,7 +96,7 @@ public final class LegalityRules {
                 case LEGAL -> { }
             }
         });
-        if (!unknown.isEmpty()) violations.add(notChecked(unknown, cards.size(), in));
+        if (!unknown.isEmpty()) violations.add(notChecked(unknown, cards.size(), format, library));
         return violations;
     }
 
@@ -92,13 +115,30 @@ public final class LegalityRules {
         return cards;
     }
 
-    private static ValidationViolationDto notChecked(List<String> unknown, int all, String format) {
-        String which = unknown.size() == all
-                ? "The cards' legality in " + format + " could not be checked"
-                : "The legality in " + format + " could not be checked for "
-                        + unknown.stream().limit(NAMED_IN_WARNING).collect(Collectors.joining(", "))
-                        + (unknown.size() > NAMED_IN_WARNING ? " and " + (unknown.size() - NAMED_IN_WARNING) + " more" : "");
-        return new ValidationViolationDto("legality_unknown", which, null, ValidationSeverity.WARNING);
+    private static ValidationViolationDto notChecked(List<DeckCardEntity> unknown, int all, Format format, Library library) {
+        List<String> names = unknown.stream().map(DeckCardEntity::getName).filter(Objects::nonNull).toList();
+        UncheckedCardsDto unchecked = new UncheckedCardsDto(unknown.size() == all, unknown.size(), names,
+                reason(unknown, format, library));
+        String in = FormatNames.of(format);
+        String which = unchecked.all()
+                ? "The cards' legality in " + in + " could not be checked"
+                : "The legality in " + in + " could not be checked for "
+                        + names.stream().limit(NAMED_IN_WARNING).collect(Collectors.joining(", "))
+                        + (names.size() > NAMED_IN_WARNING ? " and " + (names.size() - NAMED_IN_WARNING) + " more" : "");
+        return new ValidationViolationDto("legality_unknown", which, null, ValidationSeverity.WARNING, unchecked);
+    }
+
+    /**
+     * Scryfall lists every format it publishes on every card. So a card that has legalities, but none
+     * in this format, says that the format has no data and not that the card is missing some.
+     */
+    private static UncheckedReason reason(List<DeckCardEntity> unknown, Format format, Library library) {
+        if (!library.answered()) return UncheckedReason.LIBRARY_UNAVAILABLE;
+        boolean formatIsKnown = library.cards().values().stream()
+                .anyMatch(card -> card.getLegalities() != null && card.getLegalities().containsKey(format));
+        boolean hasOtherFormats = unknown.stream().map(card -> library.card(card.getCardId()))
+                .anyMatch(card -> card != null && card.getLegalities() != null && !card.getLegalities().isEmpty());
+        return hasOtherFormats && !formatIsKnown ? UncheckedReason.FORMAT_HAS_NO_DATA : UncheckedReason.CARDS_HAVE_NO_DATA;
     }
 
     private static ValidationViolationDto error(String rule, String message, String cardName) {

@@ -238,14 +238,14 @@ public class DeckServiceImpl implements DeckService {
                 .commander(new ArrayList<>(commander))
                 .cards(new ArrayList<>(cards))
                 .build();
-        return new DeckAnalysisDto(validateDeck(deck, library), DeckStatsCalculator.compute(deck));
+        return new DeckAnalysisDto(validateDeck(deck, LegalityRules.Library.of(library)), DeckStatsCalculator.compute(deck));
     }
 
     /**
-     * The deck's cards as the library has them now, by id. Empty when the library can't answer: the
+     * The deck's cards as the library has them now, or that it couldn't answer. Then the
      * deck's shape is still checked, and the legality check says that it wasn't.
      */
-    private Mono<Map<String, CardDto>> libraryCards(DeckEntity deck) {
+    private Mono<LegalityRules.Library> libraryCards(DeckEntity deck) {
         List<CardIdentifier> identifiers = Stream.of(deck.getCommander(), deck.getCards())
                 .filter(Objects::nonNull)
                 .flatMap(List::stream)
@@ -254,10 +254,10 @@ public class DeckServiceImpl implements DeckService {
                 .distinct()
                 .map(CardIdentifier::byId)
                 .toList();
-        if (identifiers.isEmpty()) return Mono.just(Map.of());
+        if (identifiers.isEmpty()) return Mono.just(LegalityRules.Library.of(Map.of()));
         return libraryFeignClient.resolveCards(identifiers)
-                .map(DeckServiceImpl::byId)
-                .onErrorResume(ResponseException.class, e -> Mono.just(Map.of()));
+                .map(cards -> LegalityRules.Library.of(byId(cards)))
+                .onErrorResume(ResponseException.class, e -> Mono.just(LegalityRules.Library.unavailable()));
     }
 
     private static Map<String, CardDto> byId(List<CardDto> cards) {
@@ -266,7 +266,7 @@ public class DeckServiceImpl implements DeckService {
         return library;
     }
 
-    private DeckValidationDto validateDeck(DeckEntity deck, Map<String, CardDto> library) {
+    private DeckValidationDto validateDeck(DeckEntity deck, LegalityRules.Library library) {
         Format format = deck.getFormat();
         if (format == null) {
             return new DeckValidationDto(deck.getId(), null, false, List.of(
