@@ -60,7 +60,12 @@ public final class LegalityRules {
                 case BANNED -> violations.add(error("banned", name + " is banned in " + in, name));
                 case NOT_LEGAL -> violations.add(error("not_legal", name + " is not legal in " + in, name));
                 case RESTRICTED -> {
-                    if (copies.get(id) > 1) {
+                    if (format == Format.DUEL) {
+                        // Duel Commander's restricted cards are banned as the commander and allowed in the deck.
+                        if (isCommander(deck, id)) {
+                            violations.add(error("banned_as_commander", name + " is banned as a commander in " + in, name));
+                        }
+                    } else if (copies.get(id) > 1) {
                         violations.add(error("restricted", name + " is restricted in " + in + " to 1 copy (got "
                                 + copies.get(id) + ")", name));
                     }
@@ -70,6 +75,11 @@ public final class LegalityRules {
         });
         if (!unknown.isEmpty()) violations.add(notChecked(unknown, cards.size(), in));
         return violations;
+    }
+
+    private static boolean isCommander(DeckEntity deck, String cardId) {
+        return deck.getCommander() != null
+                && deck.getCommander().stream().anyMatch(c -> cardId.equals(c.getCardId()));
     }
 
     private static List<DeckCardEntity> cardsIn(DeckEntity deck, Format format, Set<CardCategory> boards) {

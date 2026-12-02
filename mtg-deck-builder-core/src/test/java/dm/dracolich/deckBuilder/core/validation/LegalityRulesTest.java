@@ -81,6 +81,18 @@ class LegalityRulesTest {
     }
 
     @Test
+    void inDuelCommanderARestrictedCardIsBannedOnlyAsTheCommander() {
+        Map<Format, Legality> restricted = Map.of(Format.DUEL, Legality.RESTRICTED);
+        DeckEntity led = DeckEntity.builder().commander(List.of(card("Derevi", 1, null, restricted))).build();
+        assertThat(LegalityRules.check(led, Format.DUEL, Set.of(MAINBOARD), library)).singleElement().satisfies(v -> {
+            assertThat(v.rule()).isEqualTo("banned_as_commander");
+            assertThat(v.message()).isEqualTo("Derevi is banned as a commander in Duel Commander");
+            assertThat(v.severity()).isEqualTo(ValidationSeverity.ERROR);
+        });
+        assertThat(check(Format.DUEL, card("Derevi", 1, MAINBOARD, restricted))).isEmpty();
+    }
+
+    @Test
     void aPauperCommandersCommanderIsNotHeldToTheOtherCardsLegality() {
         DeckEntity deck = DeckEntity.builder()
                 .commander(List.of(card("Drake", 1, null, Map.of(Format.PAUPER_COMMANDER, Legality.NOT_LEGAL)))).build();

@@ -212,7 +212,7 @@ Stores the full structured AI response so cache hits skip the AI call entirely. 
 | `CommanderRuleSet` | `COMMANDER`, `DUEL`, `PRE_DH`, `PAUPER_COMMANDER`, `BRAWL`, `HISTORIC_BRAWL` (100 cards); `STANDARD_BRAWL`, `OATHBREAKER` (60) | the exact size counting the commanders, 1-2 commanders (Partner/Background), singleton (basics excluded), color identity ⊆ commander |
 | `SixtyCardFormatRuleSet` | `STANDARD`, `PIONEER`, `MODERN`, `LEGACY`, `VINTAGE`, `PAUPER`, `PENNY`, `HISTORIC`, `ALCHEMY`, `EXPLORER`, `TIMELESS`, `OLDSCHOOL`, `PREMODERN`, `FUTURE` | no commander allowed, mainboard ≥60, sideboard ≤15, ≤4 of each non-basic across mainboard+sideboard |
 | `SingletonFormatRuleSet` | `GLADIATOR` | exactly 100 cards, singleton (basics excluded), no commander |
-| `LegalityRules` | all | no `banned` or `not_legal` card, at most one copy of a `restricted` one |
+| `LegalityRules` | all | no `banned` or `not_legal` card, at most one copy of a `restricted` one; in `DUEL` a `restricted` card is banned as the commander and allowed in the deck |
 
 `FormatRuleSetRegistry` is a `@Component` with an `EnumMap` lookup. Its switch has no default, so a format
 added to the library's enum doesn't compile until it has its rules.
@@ -227,7 +227,7 @@ library can't be reached.
 - The library drops Scryfall's `standardbrawl`, `paupercommander` and `predh` today, and Scryfall has no
   `EXPLORER` or `HISTORIC_BRAWL`. Those five formats answer with the warning.
 
-**Not enforced**: a card banned only as a commander, Companion, Pauper Commander's commander (it isn't
+**Not enforced**: Companion, a colorless Brawl commander's basic lands, Pauper Commander's commander (it isn't
 checked for legality at all), that Oathbreaker's two are a planeswalker and a signature spell, and the
 pairing of two commanders (#44).
 

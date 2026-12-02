@@ -47,6 +47,13 @@ class FormatRuleSetRegistryTest {
                 .containsExactly("commander_required");
     }
 
+    @ParameterizedTest
+    @CsvSource({"PRE_DH,Pre-DH", "DUEL,Duel Commander", "OLDSCHOOL,Old School", "FUTURE,Future Standard",
+            "STANDARD_BRAWL,Standard Brawl", "MODERN,Modern"})
+    void aFormatIsCalledWhatTheAppCallsIt(Format format, String name) {
+        assertThat(FormatNames.of(format)).isEqualTo(name);
+    }
+
     @Test
     void gladiatorIsAHundredSinglesWithNoCommander() {
         DeckCardEntity shocks = DeckCardEntity.builder().cardId("s").name("Shock").count(2).build();
