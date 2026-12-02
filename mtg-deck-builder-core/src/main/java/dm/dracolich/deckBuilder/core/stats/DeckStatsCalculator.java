@@ -27,6 +27,9 @@ public final class DeckStatsCalculator {
             "Creature", "Planeswalker", "Battle", "Land",
             "Instant", "Sorcery", "Artifact", "Enchantment", "Tribal");
 
+    /** A deck just started says nothing about its lands yet, so the land warnings wait for this many cards. */
+    static final int ENOUGH_FOR_LAND_RATIO = 20;
+
     private DeckStatsCalculator() {
     }
 
@@ -153,7 +156,7 @@ public final class DeckStatsCalculator {
 
     private static List<String> warnings(DeckEntity deck, int cardCount, int landCount, Double averageCmc) {
         List<String> warnings = new ArrayList<>();
-        if (cardCount > 0 && landCount > 0) {
+        if (cardCount >= ENOUGH_FOR_LAND_RATIO) {
             double landRatio = (double) landCount / cardCount;
             if (landRatio < 0.30) {
                 warnings.add("Low land count (" + landCount + "/" + cardCount + ") — most decks run 35-40%");
