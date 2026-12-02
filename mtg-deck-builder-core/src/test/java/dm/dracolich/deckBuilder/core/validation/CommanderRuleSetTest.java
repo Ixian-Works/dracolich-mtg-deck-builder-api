@@ -1,0 +1,133 @@
+package dm.dracolich.deckBuilder.core.validation;
+
+import dm.dracolich.deckBuilder.data.entity.DeckCardEntity;
+import dm.dracolich.deckBuilder.data.entity.DeckEntity;
+import dm.dracolich.deckBuilder.dto.ValidationViolationDto;
+import dm.dracolich.deckBuilder.dto.enums.CardCategory;
+import dm.dracolich.mtgLibrary.dto.enums.Color;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
+import static dm.dracolich.deckBuilder.dto.enums.CardCategory.MAINBOARD;
+import static dm.dracolich.deckBuilder.dto.enums.CardCategory.MAYBE_BOARD;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Every Commander rule with a deck that passes and one that fails. A disabled test says what the
+ * rules of the game ask and the rule set doesn't do yet; it fails today when enabled.
+ */
+class CommanderRuleSetTest {
+
+    private static DeckCardEntity card(String name, int count, CardCategory board, Color... colours) {
+        return DeckCardEntity.builder().cardId(name).name(name).count(count).cardCategory(board)
+                .colors(Set.of(colours)).colorIdentity(Set.of(colours)).build();
+    }
+
+    private static DeckCardEntity red(String name) {
+        return card(name, 1, null, Color.R);
+    }
+
+    /** A mono-red deck of exactly 100: the commanders, the cards given, and Mountains for the rest. */
+    private static DeckEntity hundred(List<DeckCardEntity> commanders, DeckCardEntity... cards) {
+        List<DeckCardEntity> list = new ArrayList<>(List.of(cards));
+        int main = list.stream().filter(c -> c.getCardCategory() == MAINBOARD).mapToInt(DeckCardEntity::getCount).sum();
+        list.add(card("Mountain", 100 - commanders.size() - main, MAINBOARD));
+        return DeckEntity.builder().commander(new ArrayList<>(commanders)).cards(list).build();
+    }
+
+    private static List<String> rulesBrokenBy(DeckEntity deck) {
+        return new CommanderRuleSet().validate(deck).stream().map(ValidationViolationDto::rule).toList();
+    }
+
+    @Test
+    void aHundredCardSingletonDeckInItsColoursIsLegal() {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Shock", 1, MAINBOARD, Color.R), card("Sol Ring", 1, MAINBOARD)))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {98, 100})
+    void aDeckOf99Or101IsTheWrongSize(int mountains) {
+        DeckEntity deck = DeckEntity.builder().commander(List.of(red("Krenko")))
+                .cards(List.of(card("Mountain", mountains, MAINBOARD))).build();
+        assertThat(rulesBrokenBy(deck)).containsExactly("deck_size");
+    }
+
+    @Test
+    void oneOrTwoCommandersAndNotNoneOrThree() {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Rograkh"), red("Jeska"))))).isEmpty();
+        assertThat(rulesBrokenBy(hundred(List.of()))).containsExactly("commander_required");
+        assertThat(rulesBrokenBy(hundred(List.of(red("a"), red("b"), red("c"))))).containsExactly("commander_count");
+    }
+
+    @Test
+    void aSecondCopyBreaksSingleton() {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Shock", 2, MAINBOARD, Color.R)))).containsExactly("singleton");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Plains", "Forest", "Wastes", "Snow-Covered Mountain"})
+    void anyNumberOfABasicLand(String basic) {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card(basic, 20, MAINBOARD)))).isEmpty();
+    }
+
+    @Test
+    void aCardOutsideTheCommandersColours() {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Counterspell", 1, MAINBOARD, Color.U)))).containsExactly("color_identity");
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko"), card("Thrasios", 1, null, Color.U)), card("Counterspell", 1, MAINBOARD, Color.U)))).isEmpty();
+    }
+
+    // ---- What the rule set doesn't do yet ----
+
+    @Disabled("Not handled: cards whose text allows any number of copies")
+    @ParameterizedTest
+    @ValueSource(strings = {"Relentless Rats", "Persistent Petitioners", "Dragon's Approach"})
+    void cardsThatAllowAnyNumberOfCopies(String name) {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card(name, 20, MAINBOARD)))).isEmpty();
+    }
+
+    @Disabled("Not handled: Seven Dwarves allows up to seven copies")
+    @Test
+    void sevenDwarvesUpToSeven() {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Seven Dwarves", 7, MAINBOARD, Color.R)))).isEmpty();
+    }
+
+    @Test
+    void eightSevenDwarvesAreTooMany() {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Seven Dwarves", 8, MAINBOARD, Color.R)))).containsExactly("singleton");
+    }
+
+    @Disabled("Not handled: any two commanders are accepted, whether or not they can be paired")
+    @Test
+    void twoCommandersWithNoPairingAbility() {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko, Mob Boss"), red("Purphoros, God of the Forge"))))).isNotEmpty();
+    }
+
+    @Disabled("Not handled: the check reads a card's colours, not its colour identity")
+    @Test
+    void theIdentityCountsAndNotOnlyTheColours() {
+        // A commander whose identity is wider than its colours, as with a two-faced one.
+        DeckCardEntity twoFaced = card("Esika, God of the Tree", 1, null, Color.G);
+        twoFaced.setColorIdentity(Set.of(Color.W, Color.U, Color.B, Color.R, Color.G));
+        assertThat(rulesBrokenBy(hundred(List.of(twoFaced), card("Counterspell", 1, MAINBOARD, Color.U)))).isEmpty();
+    }
+
+    @Disabled("Not handled: a colourless card with a coloured identity passes")
+    @Test
+    void aColourlessCardWithAColouredIdentityIsOutside() {
+        DeckCardEntity signet = card("Azorius Signet", 1, MAINBOARD);
+        signet.setColorIdentity(Set.of(Color.W, Color.U));
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), signet))).containsExactly("color_identity");
+    }
+
+    @Disabled("Not handled: the maybe board counts toward the size, the copies and the colours")
+    @Test
+    void theMaybeBoardIsNotInTheDeck() {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Counterspell", 2, MAYBE_BOARD, Color.U)))).isEmpty();
+    }
+}
