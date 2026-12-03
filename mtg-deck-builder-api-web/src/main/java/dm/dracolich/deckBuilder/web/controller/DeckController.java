@@ -277,7 +277,7 @@ public class DeckController {
         return service.fetchDeckStats(id);
     }
 
-    @Operation(summary = "Validate a saved deck", description = "Runs format rules validation against a saved deck. No AI.")
+    @Operation(summary = "Validate a saved deck", description = "Runs the format's rules against a saved deck, and the cards' legality as the card library has it now. A card whose legality the library can't answer for is a warning (legality_unknown), never an error. No AI.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Validation computed successfully",
                     content = @Content(schema = @Schema(implementation = DeckValidationDto.class))),

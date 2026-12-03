@@ -9,6 +9,7 @@ import dm.dracolich.deckBuilder.core.text.DeckTextParser;
 import dm.dracolich.deckBuilder.core.text.ParsedLine;
 import dm.dracolich.deckBuilder.core.validation.FormatRuleSet;
 import dm.dracolich.deckBuilder.core.validation.FormatRuleSetRegistry;
+import dm.dracolich.deckBuilder.core.validation.LegalityRules;
 import dm.dracolich.deckBuilder.data.entity.AuditEntity;
 import dm.dracolich.deckBuilder.data.entity.DeckCardEntity;
 import dm.dracolich.deckBuilder.data.entity.DeckEntity;
@@ -52,9 +53,13 @@ import reactor.util.retry.Retry;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static dm.dracolich.deckBuilder.core.helpers.ErrorUtil.deckAlreadyClaimed;
 import static dm.dracolich.deckBuilder.core.helpers.ErrorUtil.deckChangedConcurrently;
@@ -209,13 +214,13 @@ public class DeckServiceImpl implements DeckService {
     public Mono<DeckValidationDto> fetchDeckValidation(String id) {
         return ReactiveSecurityContextUtil.getPrincipal()
                 .flatMap(principal -> loadAccessibleDeck(id, principal, "fetch_deck_validation"))
-                .map(this::validateDeck);
+                .flatMap(deck -> libraryCards(deck).map(library -> validateDeck(deck, library)));
     }
 
     @Override
     public Mono<DeckAnalysisDto> validateUnsavedDeck(ValidateDeckRequest request) {
-        return buildTransientDeck(request)
-                .map(deck -> new DeckAnalysisDto(validateDeck(deck), DeckStatsCalculator.compute(deck)));
+        return buildDeckCards(request.commander(), request.cards(), "validate_deck")
+                .map(resolved -> analyse(request.format(), resolved.commander(), resolved.cards(), resolved.library()));
     }
 
     private Mono<DeckEntity> loadAccessibleDeck(String id, Principal principal, String context) {
@@ -225,7 +230,43 @@ public class DeckServiceImpl implements DeckService {
                 .switchIfEmpty(Mono.error(unauthorized()));
     }
 
-    private DeckValidationDto validateDeck(DeckEntity deck) {
+    /** The rules and the statistics of a deck that isn't saved, with the library's cards it was built from. */
+    private DeckAnalysisDto analyse(Format format, List<DeckCardEntity> commander, List<DeckCardEntity> cards,
+                                    Map<String, CardDto> library) {
+        DeckEntity deck = DeckEntity.builder()
+                .format(format)
+                .commander(new ArrayList<>(commander))
+                .cards(new ArrayList<>(cards))
+                .build();
+        return new DeckAnalysisDto(validateDeck(deck, LegalityRules.Library.of(library)), DeckStatsCalculator.compute(deck));
+    }
+
+    /**
+     * The deck's cards as the library has them now, or that it couldn't answer. Then the
+     * deck's shape is still checked, and the legality check says that it wasn't.
+     */
+    private Mono<LegalityRules.Library> libraryCards(DeckEntity deck) {
+        List<CardIdentifier> identifiers = Stream.of(deck.getCommander(), deck.getCards())
+                .filter(Objects::nonNull)
+                .flatMap(List::stream)
+                .map(DeckCardEntity::getCardId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .map(CardIdentifier::byId)
+                .toList();
+        if (identifiers.isEmpty()) return Mono.just(LegalityRules.Library.of(Map.of()));
+        return libraryFeignClient.resolveCards(identifiers)
+                .map(cards -> LegalityRules.Library.of(byId(cards)))
+                .onErrorResume(ResponseException.class, e -> Mono.just(LegalityRules.Library.unavailable()));
+    }
+
+    private static Map<String, CardDto> byId(List<CardDto> cards) {
+        Map<String, CardDto> library = new HashMap<>();
+        for (CardDto card : cards) if (card != null) library.put(card.getId(), card);
+        return library;
+    }
+
+    private DeckValidationDto validateDeck(DeckEntity deck, LegalityRules.Library library) {
         Format format = deck.getFormat();
         if (format == null) {
             return new DeckValidationDto(deck.getId(), null, false, List.of(
@@ -242,19 +283,11 @@ public class DeckServiceImpl implements DeckService {
                             null,
                             ValidationSeverity.ERROR)));
         }
-        List<ValidationViolationDto> violations = rules.get().validate(deck);
+        List<ValidationViolationDto> violations = new ArrayList<>(rules.get().validate(deck));
+        violations.addAll(LegalityRules.check(deck, format, rules.get().boards(), library));
         boolean valid = violations.stream()
                 .noneMatch(v -> v.severity() == ValidationSeverity.ERROR);
         return new DeckValidationDto(deck.getId(), format, valid, violations);
-    }
-
-    private Mono<DeckEntity> buildTransientDeck(ValidateDeckRequest request) {
-        return buildDeckCards(request.commander(), request.cards(), "validate_deck")
-                .map(resolved -> DeckEntity.builder()
-                        .format(request.format())
-                        .commander(new ArrayList<>(resolved.commander()))
-                        .cards(new ArrayList<>(resolved.cards()))
-                        .build());
     }
 
     private Mono<DeckEntity> buildCopyDeckEntity(Principal principal, String id) {
@@ -361,7 +394,8 @@ public class DeckServiceImpl implements DeckService {
                 });
     }
 
-    private record ResolvedCards(List<DeckCardEntity> commander, List<DeckCardEntity> cards) {}
+    private record ResolvedCards(List<DeckCardEntity> commander, List<DeckCardEntity> cards,
+                                 Map<String, CardDto> library) {}
 
     /**
      * Snapshots of a deck's commander and cards, from one library call for all of them. A card the
@@ -385,7 +419,8 @@ public class DeckServiceImpl implements DeckService {
                     int split = commander != null ? 1 : 0;
                     return Mono.just(new ResolvedCards(
                             new ArrayList<>(snapshots.subList(0, split)),
-                            new ArrayList<>(snapshots.subList(split, snapshots.size()))));
+                            new ArrayList<>(snapshots.subList(split, snapshots.size())),
+                            byId(found)));
                 });
     }
 
@@ -580,19 +615,11 @@ public class DeckServiceImpl implements DeckService {
     @Override
     public Mono<DeckAnalysisDto> validateImportedDeck(ImportValidateRequest request) {
         return resolveImport(request.deckText())
-                .map(resolved -> {
-                    DeckEntity transientDeck = DeckEntity.builder()
-                            .format(request.format())
-                            .commander(resolved.commander())
-                            .cards(resolved.cards())
-                            .build();
-                    return new DeckAnalysisDto(
-                            validateDeck(transientDeck),
-                            DeckStatsCalculator.compute(transientDeck));
-                });
+                .map(resolved -> analyse(request.format(), resolved.commander(), resolved.cards(), resolved.library()));
     }
 
-    private record ResolvedImport(List<DeckCardEntity> commander, List<DeckCardEntity> cards) {}
+    private record ResolvedImport(List<DeckCardEntity> commander, List<DeckCardEntity> cards,
+                                  Map<String, CardDto> library) {}
 
     private Mono<ResolvedImport> resolveImport(String deckText) {
         List<ParsedLine> parsed = DeckTextParser.parse(deckText);
@@ -630,11 +657,13 @@ public class DeckServiceImpl implements DeckService {
                             .map(LineResult::card)
                             .toList();
 
-                    return Mono.just(new ResolvedImport(new ArrayList<>(commander), new ArrayList<>(cards)));
+                    return Mono.just(new ResolvedImport(new ArrayList<>(commander), new ArrayList<>(cards),
+                            byId(results.stream().map(LineResult::source).toList())));
                 });
     }
 
-    private record LineResult(ParsedLine line, DeckCardEntity card, ErrorUtil.ImportFailure failure) {}
+    /** {@code source} is the library's card the snapshot was made from. */
+    private record LineResult(ParsedLine line, CardDto source, DeckCardEntity card, ErrorUtil.ImportFailure failure) {}
 
     /**
      * Resolves every line's card name with one library call per hundred lines. A name the library
@@ -649,8 +678,8 @@ public class DeckServiceImpl implements DeckService {
                         ParsedLine line = lines.get(i);
                         CardDto card = cards.get(i);
                         results.add(card != null
-                                ? new LineResult(line, snapshot(card, line.count(), line.section().toCategory()), null)
-                                : new LineResult(line, null, new ErrorUtil.ImportFailure(line.lineNumber(),
+                                ? new LineResult(line, card, snapshot(card, line.count(), line.section().toCategory()), null)
+                                : new LineResult(line, null, null, new ErrorUtil.ImportFailure(line.lineNumber(),
                                         line.originalLine(), "Card '" + line.cardName() + "' not found in library")));
                     }
                     return results;
