@@ -6,8 +6,10 @@ import dm.dracolich.deckBuilder.data.entity.DeckCardEntity;
 import dm.dracolich.deckBuilder.data.entity.DeckEntity;
 import dm.dracolich.deckBuilder.data.repository.DeckRepository;
 import dm.dracolich.deckBuilder.data.repository.FavoriteRepository;
+import dm.dracolich.deckBuilder.dto.CardRequest;
 import dm.dracolich.deckBuilder.dto.DeckValidationDto;
 import dm.dracolich.deckBuilder.dto.ImportValidateRequest;
+import dm.dracolich.deckBuilder.dto.ValidateDeckRequest;
 import dm.dracolich.deckBuilder.dto.ValidationViolationDto;
 import dm.dracolich.deckBuilder.dto.enums.CardCategory;
 import dm.dracolich.deckBuilder.dto.enums.UncheckedReason;
@@ -18,6 +20,7 @@ import dm.dracolich.forge.exception.ResponseException;
 import dm.dracolich.forge.security.Principal;
 import dm.dracolich.mtgLibrary.dto.CardDto;
 import dm.dracolich.mtgLibrary.dto.CardFaceDto;
+import dm.dracolich.mtgLibrary.dto.records.CardIdentifier;
 import dm.dracolich.mtgLibrary.dto.GameplayPropertyDto;
 import dm.dracolich.mtgLibrary.dto.enums.Format;
 import dm.dracolich.mtgLibrary.dto.enums.Legality;
@@ -28,8 +31,10 @@ import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -112,5 +117,36 @@ class DeckServiceImplLegalityTest {
         var analysis = service.validateImportedDeck(new ImportValidateRequest(Format.MODERN, "1 Mox Opal")).block();
         assertThat(analysis.validation().violations()).extracting(ValidationViolationDto::rule).contains("banned");
         verify(library, times(1)).resolveCards(anyList());
+    }
+
+    @Test
+    void theLineByLineCheckHasTheLegalityToo() {
+        when(library.resolveCards(anyList())).thenReturn(Mono.just(Arrays.asList(mox(), null)));
+        var check = service.checkImport(new ImportValidateRequest(Format.MODERN, "1 Mox Opal\n1 Not A Card")).block();
+        assertThat(check.validation().violations()).extracting(ValidationViolationDto::rule)
+                .contains("banned").doesNotContain("legality_unknown");
+        verify(library, times(1)).resolveCards(anyList());
+    }
+
+    @Test
+    void anUnsavedDecksCommanderIsCheckedToo() {
+        CardDto mountain = new CardDto();
+        mountain.setId("m");
+        mountain.setName("Mountain");
+        mountain.setDefaultFace(mox().getDefaultFace());
+        mountain.setLegalities(Map.of(Format.MODERN, Legality.LEGAL));
+        Map<String, CardDto> known = Map.of("mox", mox(), "m", mountain);
+        when(library.resolveCards(anyList())).thenAnswer(call -> Mono.just(call.<List<CardIdentifier>>getArgument(0)
+                .stream().map(card -> known.get(card.id())).toList()));
+
+        var analysis = service.validateUnsavedDeck(new ValidateDeckRequest(Format.MODERN,
+                new CardRequest("mox", null, 1), Set.of(new CardRequest("m", CardCategory.MAINBOARD, 1)))).block();
+
+        assertThat(analysis.validation().violations())
+                .anySatisfy(v -> {
+                    assertThat(v.rule()).isEqualTo("banned");
+                    assertThat(v.cardName()).isEqualTo("Mox Opal");
+                });
+        assertThat(analysis.stats().cardCount()).isEqualTo(2);
     }
 }
