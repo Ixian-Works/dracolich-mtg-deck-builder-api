@@ -133,8 +133,9 @@ class DeckServiceImplImportTest {
                     assertThat(check.lines().get(1).cardId()).isEqualTo("krenko, mob boss");
                     assertThat(check.lines().get(5).text()).isEqualTo("4 ***");
                     // The rules and statistics come from the matched lines and inform without refusing.
-                    // Every matched card counts: the commander, 4 Lackeys, the Mountain and 2 Pyroblasts.
-                    assertThat(check.stats().cardCount()).isEqualTo(8);
+                    // Every matched card counts: the commander, 4 Lackeys and the Mountain, and apart the 2 Pyroblasts.
+                    assertThat(check.stats().cardCount()).isEqualTo(6);
+                    assertThat(check.stats().sideboard().cardCount()).isEqualTo(2);
                     assertThat(check.validation().valid()).isFalse();
                 })
                 .verifyComplete();

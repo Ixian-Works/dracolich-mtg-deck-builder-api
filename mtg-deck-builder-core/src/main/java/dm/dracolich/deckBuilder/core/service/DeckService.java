@@ -1,6 +1,8 @@
 package dm.dracolich.deckBuilder.core.service;
 
 import dm.dracolich.deckBuilder.dto.AddCardsRequest;
+import dm.dracolich.deckBuilder.dto.CardMoveRequest;
+import dm.dracolich.deckBuilder.dto.CardMoveResultDto;
 import dm.dracolich.deckBuilder.dto.CardRequest;
 import dm.dracolich.deckBuilder.dto.CreateDeckRequest;
 import dm.dracolich.deckBuilder.dto.DeckAnalysisDto;
@@ -9,6 +11,7 @@ import dm.dracolich.deckBuilder.dto.DeckStatsDto;
 import dm.dracolich.deckBuilder.dto.DeckValidationDto;
 import dm.dracolich.deckBuilder.dto.ImportCheckDto;
 import dm.dracolich.deckBuilder.dto.ImportDeckRequest;
+import dm.dracolich.deckBuilder.dto.MakeCommanderRequest;
 import dm.dracolich.deckBuilder.dto.ImportValidateRequest;
 import dm.dracolich.deckBuilder.dto.UpdateCardRequest;
 import dm.dracolich.deckBuilder.dto.UpdateDeckRequest;
@@ -24,6 +27,8 @@ public interface DeckService {
     Mono<DeckDto> createDeck(CreateDeckRequest request);
     Mono<DeckDto> addCardToDeck(String id, CardRequest request);
     Mono<DeckDto> addCardsToDeck(String id, AddCardsRequest request);
+    Mono<CardMoveResultDto> moveCards(String id, CardMoveRequest request);
+    Mono<DeckDto> makeCommander(String id, MakeCommanderRequest request);
     Mono<DeckDto> copyDeck(String id);
     Mono<DeckDto> fetchDeckById(String id);
     Mono<Boolean> deleteDeckById(String id);
