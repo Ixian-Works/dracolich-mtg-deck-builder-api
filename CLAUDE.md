@@ -231,6 +231,7 @@ Stores the full structured AI response so cache hits skip the AI call entirely. 
 | `SixtyCardFormatRuleSet` | `STANDARD`, `PIONEER`, `MODERN`, `LEGACY`, `VINTAGE`, `PAUPER`, `PENNY`, `HISTORIC`, `ALCHEMY`, `EXPLORER`, `TIMELESS`, `OLDSCHOOL`, `PREMODERN`, `FUTURE` | no commander allowed, mainboard ≥60, sideboard ≤15, ≤4 of each non-basic across mainboard+sideboard |
 | `SingletonFormatRuleSet` | `GLADIATOR` | exactly 100 cards, singleton (basics excluded), no commander |
 | `LegalityRules` | all | no `banned` or `not_legal` card, at most one copy of a `restricted` one; in `DUEL` a `restricted` card is banned as the commander and allowed in the deck |
+| `CommanderPairRules` | `COMMANDER` | each commander can be one (`commander_not_allowed`), and two can be so together (`commander_pair`) |
 
 `FormatRuleSetRegistry` is a `@Component` with an `EnumMap` lookup. Its switch has no default, so a format
 added to the library's enum doesn't compile until it has its rules.
@@ -247,12 +248,18 @@ The warning carries `unchecked`, for the app to word it (it never prints a servi
 `FORMAT_HAS_NO_DATA` (permanent, until an import brings some), `CARDS_HAVE_NO_DATA` (these cards, in a
 format others have data for) or `LIBRARY_UNAVAILABLE` (passing). A warning is never counted as a problem.
 
-- The library drops Scryfall's `standardbrawl`, `paupercommander` and `predh` today, and Scryfall has no
-  `EXPLORER` or `HISTORIC_BRAWL`. Those five formats answer with the warning.
+- Scryfall has no `EXPLORER` or `HISTORIC_BRAWL`, so those two answer with the warning. `STANDARD_BRAWL`,
+  `PAUPER_COMMANDER` and `PRE_DH` do so until a library of 1.8.2 or later has had a full sync.
+
+**Commanders** are judged with the library's `can_be_commander` and `pairings`, read when the deck is checked
+and not kept on it, so a deck saved before they existed is judged too. A Background is allowed only beside a
+commander that chooses one. A card imported before the fields existed, one the library doesn't have and a
+library that can't be reached break no rule and give no warning of their own. Only `COMMANDER`: the library
+works the fields out for that format alone.
 
 **Not enforced**: Companion, a colorless Brawl commander's basic lands, Pauper Commander's commander (it isn't
-checked for legality at all), that Oathbreaker's two are a planeswalker and a signature spell, and the
-pairing of two commanders (#44).
+checked for legality at all), that Oathbreaker's two are a planeswalker and a signature spell, and which
+commanders the formats other than `COMMANDER` allow.
 
 ## Stats Calculator
 

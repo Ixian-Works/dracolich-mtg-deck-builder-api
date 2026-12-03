@@ -129,6 +129,33 @@ class DeckServiceImplLegalityTest {
     }
 
     @Test
+    void aSavedCommanderDeckIsToldThatItsCommandersCannotBeTogether() {
+        CardDto krenko = commander("Krenko, Mob Boss");
+        CardDto purphoros = commander("Purphoros, God of the Forge");
+        when(library.resolveCards(anyList())).thenReturn(Mono.just(List.of(krenko, purphoros)));
+        when(decks.findById("d")).thenReturn(Mono.just(DeckEntity.builder().id("d").format(Format.COMMANDER)
+                .visibility(Visibility.PUBLIC).commander(List.of(
+                        DeckCardEntity.builder().cardId(krenko.getId()).name(krenko.getName()).build(),
+                        DeckCardEntity.builder().cardId(purphoros.getId()).name(purphoros.getName()).build())).build()));
+
+        DeckValidationDto validation = service.fetchDeckValidation("d")
+                .contextWrite(ReactiveSecurityContextHolder.withAuthentication(
+                        new TestingAuthenticationToken(Principal.anon("a"), null))).block();
+
+        assertThat(validation.violations()).extracting(ValidationViolationDto::rule).contains("commander_pair");
+    }
+
+    private static CardDto commander(String name) {
+        CardDto card = new CardDto();
+        card.setId(name);
+        card.setName(name);
+        card.setCanBeCommander(true);
+        card.setPairings(Set.of());
+        card.setLegalities(Map.of(Format.COMMANDER, Legality.LEGAL));
+        return card;
+    }
+
+    @Test
     void anUnsavedDecksCommanderIsCheckedToo() {
         CardDto mountain = new CardDto();
         mountain.setId("m");

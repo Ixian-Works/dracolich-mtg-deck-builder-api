@@ -11,6 +11,7 @@ import dm.dracolich.deckBuilder.dto.ImportCheckDto;
 import dm.dracolich.deckBuilder.dto.ImportLineDto;
 import dm.dracolich.deckBuilder.dto.ImportLineDto.ImportBoard;
 import dm.dracolich.deckBuilder.dto.enums.ImportLineReason;
+import dm.dracolich.deckBuilder.core.validation.CommanderPairRules;
 import dm.dracolich.deckBuilder.core.validation.FormatRuleSet;
 import dm.dracolich.deckBuilder.core.validation.FormatRuleSetRegistry;
 import dm.dracolich.deckBuilder.core.validation.LegalityRules;
@@ -363,6 +364,7 @@ public class DeckServiceImpl implements DeckService {
         }
         List<ValidationViolationDto> violations = new ArrayList<>(rules.get().validate(deck));
         violations.addAll(LegalityRules.check(deck, format, rules.get().boards(), library));
+        violations.addAll(CommanderPairRules.check(deck, format, library));
         boolean valid = violations.stream()
                 .noneMatch(v -> v.severity() == ValidationSeverity.ERROR);
         return new DeckValidationDto(deck.getId(), format, valid, violations);
