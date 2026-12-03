@@ -207,16 +207,36 @@ Stores the full structured AI response so cache hits skip the AI call entirely. 
 
 ## Format Rules Engine
 
-`FormatRuleSet` interface + 2 concrete impls + registry:
+`FormatRuleSet` interface + 3 concrete impls + registry, and `LegalityRules` for every format:
 
 | Class | Format(s) | Rules enforced |
 |---|---|---|
-| `CommanderRuleSet` | `COMMANDER` | exactly 100 total cards (commander + 99 main), 1-2 commanders (Partner/Background), singleton (basics excluded), color identity ⊆ commander |
-| `SixtyCardFormatRuleSet` | `STANDARD`, `MODERN`, `PIONEER`, `PAUPER` | no commander allowed, mainboard ≥60, sideboard ≤15, ≤4 of each non-basic across mainboard+sideboard |
+| `CommanderRuleSet` | `COMMANDER`, `DUEL`, `PRE_DH`, `PAUPER_COMMANDER`, `BRAWL`, `HISTORIC_BRAWL` (100 cards); `STANDARD_BRAWL`, `OATHBREAKER` (60) | the exact size counting the commanders, 1-2 commanders (Partner/Background), singleton (basics excluded), color identity ⊆ commander |
+| `SixtyCardFormatRuleSet` | `STANDARD`, `PIONEER`, `MODERN`, `LEGACY`, `VINTAGE`, `PAUPER`, `PENNY`, `HISTORIC`, `ALCHEMY`, `EXPLORER`, `TIMELESS`, `OLDSCHOOL`, `PREMODERN`, `FUTURE` | no commander allowed, mainboard ≥60, sideboard ≤15, ≤4 of each non-basic across mainboard+sideboard |
+| `SingletonFormatRuleSet` | `GLADIATOR` | exactly 100 cards, singleton (basics excluded), no commander |
+| `LegalityRules` | all | no `banned` or `not_legal` card, at most one copy of a `restricted` one; in `DUEL` a `restricted` card is banned as the commander and allowed in the deck |
 
-`FormatRuleSetRegistry` is a `@Component` with an `EnumMap` lookup. Other formats (LEGACY, BRAWL, etc.) return a `format_unsupported` violation — extend the registry as needed.
+`FormatRuleSetRegistry` is a `@Component` with an `EnumMap` lookup. Its switch has no default, so a format
+added to the library's enum doesn't compile until it has its rules.
 
-**Not enforced**: banned-list checks, Pauper "commons only", Companion validation. Banned list would need per-card `legalities` lookups via mtg-library-api — deferred per YAGNI.
+**Legality** comes from the library's `legalities` at validation time, in one collection call per hundred
+cards, and is never stored on the deck, since a ban announcement would make a stored copy wrong. It is as
+current as the library's last import (Ixian-Works/dracolich-mtg-library-api#13). Pauper's "commons only"
+is part of it. A card the library has no answer for is never called illegal: one `legality_unknown`
+**warning** says what wasn't checked, and the deck can still be valid. That is also the answer when the
+library can't be reached.
+
+The warning carries `unchecked`, for the app to word it (it never prints a service's sentence):
+`{all, count, card_names, reason}`. `count` is different cards, not copies. `reason` is
+`FORMAT_HAS_NO_DATA` (permanent, until an import brings some), `CARDS_HAVE_NO_DATA` (these cards, in a
+format others have data for) or `LIBRARY_UNAVAILABLE` (passing). A warning is never counted as a problem.
+
+- The library drops Scryfall's `standardbrawl`, `paupercommander` and `predh` today, and Scryfall has no
+  `EXPLORER` or `HISTORIC_BRAWL`. Those five formats answer with the warning.
+
+**Not enforced**: Companion, a colorless Brawl commander's basic lands, Pauper Commander's commander (it isn't
+checked for legality at all), that Oathbreaker's two are a planeswalker and a signature spell, and the
+pairing of two commanders (#44).
 
 ## Stats Calculator
 

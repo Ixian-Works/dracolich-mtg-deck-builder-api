@@ -4,6 +4,7 @@ import dm.dracolich.deckBuilder.core.stats.DeckStatsCalculator;
 import dm.dracolich.deckBuilder.data.entity.DeckCardEntity;
 import dm.dracolich.deckBuilder.data.entity.DeckEntity;
 import dm.dracolich.deckBuilder.dto.ValidationViolationDto;
+import dm.dracolich.deckBuilder.dto.enums.CardCategory;
 import dm.dracolich.deckBuilder.dto.enums.ValidationSeverity;
 import dm.dracolich.mtgLibrary.dto.enums.Color;
 import dm.dracolich.mtgLibrary.dto.enums.Format;
@@ -15,11 +16,27 @@ import java.util.Set;
 
 public class CommanderRuleSet implements FormatRuleSet {
 
-    private static final int DECK_SIZE = 100;
+    private final Format format;
+    private final int deckSize;
+
+    public CommanderRuleSet() {
+        this(Format.COMMANDER, 100);
+    }
+
+    /** Commander and the formats built like it: singleton, with a commander and its colour identity. */
+    public CommanderRuleSet(Format format, int deckSize) {
+        this.format = format;
+        this.deckSize = deckSize;
+    }
 
     @Override
     public Format format() {
-        return Format.COMMANDER;
+        return format;
+    }
+
+    @Override
+    public Set<CardCategory> boards() {
+        return Set.of(CardCategory.MAINBOARD);
     }
 
     @Override
@@ -38,7 +55,7 @@ public class CommanderRuleSet implements FormatRuleSet {
         if (deck.getCommander() == null || deck.getCommander().isEmpty()) {
             violations.add(new ValidationViolationDto(
                     "commander_required",
-                    "Commander deck must have a commander",
+                    FormatNames.of(format) + " deck must have a commander",
                     null,
                     ValidationSeverity.ERROR));
             return;
@@ -46,7 +63,7 @@ public class CommanderRuleSet implements FormatRuleSet {
         if (deck.getCommander().size() > 2) {
             violations.add(new ValidationViolationDto(
                     "commander_count",
-                    "Commander deck can have at most 2 commanders (Partner / Background)",
+                    FormatNames.of(format) + " deck can have at most 2 commanders (Partner / Background)",
                     null,
                     ValidationSeverity.ERROR));
         }
@@ -54,7 +71,7 @@ public class CommanderRuleSet implements FormatRuleSet {
 
     private void validateDeckSize(DeckEntity deck, List<ValidationViolationDto> violations) {
         int total = totalCardCount(deck);
-        if (total != DECK_SIZE) {
+        if (total != deckSize) {
             int commanderCount = deck.getCommander() == null ? 0
                     : deck.getCommander().stream()
                             .mapToInt(c -> c.getCount() != null ? c.getCount() : 1)
@@ -62,7 +79,7 @@ public class CommanderRuleSet implements FormatRuleSet {
             int mainCount = total - commanderCount;
             violations.add(new ValidationViolationDto(
                     "deck_size",
-                    "Commander decks must have exactly " + DECK_SIZE + " cards including the commander " +
+                    FormatNames.of(format) + " decks must have exactly " + deckSize + " cards including the commander " +
                             "(got " + total + ": " + commanderCount + " commander + " + mainCount + " main)",
                     null,
                     ValidationSeverity.ERROR));
@@ -76,7 +93,7 @@ public class CommanderRuleSet implements FormatRuleSet {
             if (count > 1 && !DeckStatsCalculator.isBasicLand(card)) {
                 violations.add(new ValidationViolationDto(
                         "singleton",
-                        card.getName() + " appears " + count + " times — Commander is a singleton format",
+                        card.getName() + " appears " + count + " times — " + FormatNames.of(format) + " is a singleton format",
                         card.getName(),
                         ValidationSeverity.ERROR));
             }
