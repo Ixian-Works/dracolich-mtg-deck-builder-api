@@ -9,4 +9,11 @@ public record ValidationViolationDto(
         String rule,
         String message,
         @JsonProperty("card_name") String cardName,
-        ValidationSeverity severity) { }
+        ValidationSeverity severity,
+        // Only on legality_unknown: which cards were not checked, and why.
+        UncheckedCardsDto unchecked) {
+
+    public ValidationViolationDto(String rule, String message, String cardName, ValidationSeverity severity) {
+        this(rule, message, cardName, severity, null);
+    }
+}

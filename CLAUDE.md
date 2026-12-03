@@ -77,7 +77,9 @@ Base path: `/dracolich/mtg-deck-builder/api/v0/`
 | GET | `/{id}/validate` | NO/OWNED | Format rules validation against the saved deck |
 | GET | `/{id}/export` | NO/OWNED | Returns the deck as Scryfall-compatible text (`text/plain`) |
 | PUT | `/{id}` | OWNED | Update deck metadata (name, description, format, status, visibility) and the commanders (`commander_ids`: one or two library ids; `[]` removes them). Partial: only non-null fields applied. Anon cannot promote off PRIVATE (401). Bumps `audit.lastModified`. |
-| PUT | `/{id}/cards/{cardId}` | OWNED | Change the entry in the `?category=` board (default MAINBOARD): `count` (>= 1) sets the copies, `card_category` moves it to another board, merging with an entry already there. One of the two is required (400, DMD044). 404 if (cardId, category) not in deck. Bumps `audit.lastModified`. |
+| PUT | `/{id}/cards/{cardId}` | OWNED | Change the entry in the `?category=` board (default MAINBOARD): `count` (>= 1) sets the copies, `card_category` moves it to another board, merging with an entry already there. With `move_count` and `card_category`, only that many copies move and the rest stay (more than the board holds, or `move_count` with `count`, is 400, DMD044). One of `count` and `card_category` is required (400, DMD044). 404 if (cardId, category) not in deck. Bumps `audit.lastModified`. |
+| POST | `/{id}/cards/moves` | OWNED | Several moves in one write: `moves`, each `card_id`, `from` (default MAINBOARD), `to`, and `count` (every copy when absent), merging into an entry already on `to`. All or nothing: one invalid move (400, DMD044) or missing card (404, DMD033) leaves the deck unchanged. Answers `{deck, merged}`, where `merged` lists each move that joined an existing entry with that entry's count. At most 250 moves. |
+| POST | `/{id}/commander` | OWNED | Make a card in the deck its commander, or its second commander, in one write: one copy leaves the entry on `card_category` (default MAINBOARD) for the command zone. A deck with two commanders, or the card already a commander, is 400 (DMD044). The colours follow the new commander. |
 | DELETE | `/{id}` | YES | Delete deck (USER only). Anon decks expire via TTL. |
 | DELETE | `/{id}/cards/{cardId}` | OWNED | Remove the card's entry from the `?category=` board (default MAINBOARD); other boards keep theirs. 404 if that board doesn't hold it. Bumps `audit.lastModified`, invalidates AI cache. |
 
@@ -85,15 +87,16 @@ Base path: `/dracolich/mtg-deck-builder/api/v0/`
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST | `?deck_id=` | YES | Favorite a deck. Atomically increments `favoritesCount`. |
-| DELETE | `?deck_id=` | YES | Unfavorite. Decrements `favoritesCount` (clamped at 0). |
+| POST | `?deck_id=` | YES | Favorite someone else's public deck. Your own deck is refused (400, DMD049); a deck that isn't public is refused (401). Favoriting twice is one favorite. Increments `favoritesCount` only when a favorite was made. |
+| DELETE | `?deck_id=` | YES | Unfavorite, even a deck since deleted or made non-public. Decrements `favoritesCount` (clamped at 0) only when a favorite was removed. |
+| GET | `/ids` | YES | The caller's favorite deck ids, newest favorite first, all in one answer (at most 5,000), for drawing every star without paging through decks. |
 
 ### User profile (`/users`)
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/{userId}/decks` | NO | Public-only listing of a user's decks. Optional `format` filter, paginated, sorted by `audit.last_modified` DESC. |
-| GET | `/{userId}/favorites` | NO | Public-only listing of decks the user has favorited. Empty `deckIds` short-circuits to empty page. |
+| GET | `/{userId}/favorites` | NO | Public-only listing of decks the user has favorited, **newest favorite first**. Favorites of decks deleted or no longer public are skipped and not counted. |
 
 Path is `userId` rather than `username` for now — frontend already has userId from JWT claims. Username support is a thin add-on (would need a `GET /users/by-username/{username}` on user-api + a `DracolichUserClient` here).
 
@@ -173,8 +176,8 @@ version (Long, @Version) — optimistic locking
 | `PRIVATE` | Its owner only | Its owner only | Its owner only | No |
 
 The owner's own list (`GET /decks`) holds all three. `canAccess` in `DeckServiceImpl` decides reading and
-copying; `FavoriteServiceImpl.visibleTo` decides favoriting, and is narrower so that an unlisted deck
-never lands in anyone's Favorites. A guest's deck is always private. Unlisted decks opened by link and
+copying. `FavoriteServiceImpl.isPublic` decides favoriting, and is narrower so that an unlisted deck
+never lands in anyone's Favorites; nobody can favorite their own deck. A guest's deck is always private. Unlisted decks opened by link and
 copyable by link came with Ixian-Works/dracolich-mtg-deck-builder-api#34.
 
 ### `DeckCardEntity` (embedded — denormalized snapshot)
@@ -186,13 +189,26 @@ imageUri (Map<String,String> — Scryfall sizes), artist, count, cardCategory
 
 Display data is denormalized for fast deck reads. Card identity stays referential via `cardId`. The `(cardId, cardCategory)` pair is the unique key when targeting a specific copy via PUT/DELETE — same `cardId` can appear with different `cardCategory` values across MAINBOARD / SIDEBOARD / MAYBE_BOARD.
 
-### `FavoriteEntity` (MongoDB collection: `favorites`)
+### `FavoriteEntity` (MongoDB collection: `deck_favorites`)
 
 ```
-id, userId, deckIds (Set<String>)
+id, userId (user_id), deckId (deck_id), favoritedAt (favorited_at)
 ```
 
-One document per user; favorited deck IDs in a set. Deck-side `favoritesCount` is the denormalized counter for popular-deck queries.
+One document per favorite, since Ixian-Works/dracolich-mtg-deck-builder-api#32. A document rather than
+an entry in a per-player list because:
+
+- a unique index on (`user_id`, `deck_id`) makes favoriting twice one favorite, even when two requests race;
+- an index on (`user_id`, `favorited_at`) lists a player's favorites newest first;
+- an index on (`deck_id`, `favorited_at`) lets favorites be counted by period, as popular-this-week
+  (Ixian-Works/dracolich-mtg-deck-builder-api#31) needs, with a plain aggregation.
+
+`FavoriteStoreMigration` creates the three indexes at startup. It also moves anything left in the old
+`favorites` collection, one document per player with a `deckIds` set. Those favorites get the
+migration's time, so they sort together after anything newer. Favorites of one's own deck, and of
+a deck that no longer exists, are dropped, and every deck it touched gets `favorites_count` set to its number of favorites. It can be
+interrupted and run again. Deck-side `favoritesCount` is the denormalized counter for popular-deck
+queries.
 
 ### `AiCacheEntity` (embedded on `DeckEntity`)
 
@@ -205,20 +221,43 @@ Stores the full structured AI response so cache hits skip the AI call entirely. 
 
 ## Format Rules Engine
 
-`FormatRuleSet` interface + 2 concrete impls + registry:
+`FormatRuleSet` interface + 3 concrete impls + registry, and `LegalityRules` for every format:
 
 | Class | Format(s) | Rules enforced |
 |---|---|---|
-| `CommanderRuleSet` | `COMMANDER` | exactly 100 total cards (commander + 99 main), 1-2 commanders (Partner/Background), singleton (basics excluded), color identity ⊆ commander |
-| `SixtyCardFormatRuleSet` | `STANDARD`, `MODERN`, `PIONEER`, `PAUPER` | no commander allowed, mainboard ≥60, sideboard ≤15, ≤4 of each non-basic across mainboard+sideboard |
+| `CommanderRuleSet` | `COMMANDER`, `DUEL`, `PRE_DH`, `PAUPER_COMMANDER`, `BRAWL`, `HISTORIC_BRAWL` (100 cards); `STANDARD_BRAWL`, `OATHBREAKER` (60) | the exact size counting the commanders, 1-2 commanders (Partner/Background), singleton (basics excluded), color identity ⊆ commander |
+| `SixtyCardFormatRuleSet` | `STANDARD`, `PIONEER`, `MODERN`, `LEGACY`, `VINTAGE`, `PAUPER`, `PENNY`, `HISTORIC`, `ALCHEMY`, `EXPLORER`, `TIMELESS`, `OLDSCHOOL`, `PREMODERN`, `FUTURE` | no commander allowed, mainboard ≥60, sideboard ≤15, ≤4 of each non-basic across mainboard+sideboard |
+| `SingletonFormatRuleSet` | `GLADIATOR` | exactly 100 cards, singleton (basics excluded), no commander |
+| `LegalityRules` | all | no `banned` or `not_legal` card, at most one copy of a `restricted` one; in `DUEL` a `restricted` card is banned as the commander and allowed in the deck |
 
-`FormatRuleSetRegistry` is a `@Component` with an `EnumMap` lookup. Other formats (LEGACY, BRAWL, etc.) return a `format_unsupported` violation — extend the registry as needed.
+`FormatRuleSetRegistry` is a `@Component` with an `EnumMap` lookup. Its switch has no default, so a format
+added to the library's enum doesn't compile until it has its rules.
 
-**Not enforced**: banned-list checks, Pauper "commons only", Companion validation. Banned list would need per-card `legalities` lookups via mtg-library-api — deferred per YAGNI.
+**Legality** comes from the library's `legalities` at validation time, in one collection call per hundred
+cards, and is never stored on the deck, since a ban announcement would make a stored copy wrong. It is as
+current as the library's last import (Ixian-Works/dracolich-mtg-library-api#13). Pauper's "commons only"
+is part of it. A card the library has no answer for is never called illegal: one `legality_unknown`
+**warning** says what wasn't checked, and the deck can still be valid. That is also the answer when the
+library can't be reached.
+
+The warning carries `unchecked`, for the app to word it (it never prints a service's sentence):
+`{all, count, card_names, reason}`. `count` is different cards, not copies. `reason` is
+`FORMAT_HAS_NO_DATA` (permanent, until an import brings some), `CARDS_HAVE_NO_DATA` (these cards, in a
+format others have data for) or `LIBRARY_UNAVAILABLE` (passing). A warning is never counted as a problem.
+
+- The library drops Scryfall's `standardbrawl`, `paupercommander` and `predh` today, and Scryfall has no
+  `EXPLORER` or `HISTORIC_BRAWL`. Those five formats answer with the warning.
+
+**Not enforced**: Companion, a colorless Brawl commander's basic lands, Pauper Commander's commander (it isn't
+checked for legality at all), that Oathbreaker's two are a planeswalker and a signature spell, and the
+pairing of two commanders (#44).
 
 ## Stats Calculator
 
-`DeckStatsCalculator` is a pure-static helper computing:
+`DeckStatsCalculator` is a pure-static helper. Every number below counts **the main deck and the
+commanders**; an entry with no board counts as main deck. The sideboard is reported apart, in
+`sideboard` (`card_count`, `land_count`, `mana_curve`, `type_breakdown`), which is absent when the
+deck has none. The maybe board is never counted (Ixian-Works/dracolich-mtg-deck-builder-api#27).
 
 - `cardCount`, `landCount`
 - `manaCurve` (TreeMap<Integer, Integer>, non-lands only, bucketed by `cmc.intValue()`)
@@ -227,7 +266,7 @@ Stores the full structured AI response so cache hits skip the AI call entirely. 
 - `averageCmc` (mean of non-land CMCs, weighted, 2-decimal)
 - `warnings` (deterministic — low/high land ratio, high average CMC)
 
-Used by `/decks/{id}/stats`, `/decks/validate`, `/decks/import/validate`, AND the AI bridge (stats injected into prompts).
+Used by `/decks/{id}/stats`, `/decks/validate`, `/decks/import/validate`, AND the AI bridge (stats injected into prompts). The prompt says the numbers are the main deck's and, when there is a sideboard, says it isn't counted in them; the deck list sent to ai-api leaves out the maybe board.
 
 ## Deck Text Parser / Exporter
 
@@ -283,7 +322,8 @@ Hand-rolled `ReactiveMongoTemplate` queries that go beyond `ReactiveMongoReposit
 | `findPopularPublicDecks(format, page, size)` | `GET /decks/popular` |
 | `findLatestPublicDecks(format, page, size)` | `GET /decks/latest` |
 | `findPublicDecksByUserId(userId, format, page, size)` | `GET /users/{userId}/decks` |
-| `findPublicDecksByIds(deckIds, page, size)` | `GET /users/{userId}/favorites` (empty deckIds → empty page short-circuit) |
+| `findPublicDecksByIds(deckIds, page, size)` | Public decks among a set of ids, newest change first |
+| `findPublicDecksInOrder(orderedIds, page, size)` | `GET /users/{userId}/favorites`: the public decks among the ids, in the given order (newest favorite first), skipping the rest |
 
 Shared `paginated(criteria, page, size, sort)` helper does the count + find + `PageImpl` assembly.
 
@@ -300,6 +340,7 @@ Shared `paginated(criteria, page, size, sort)` helper does the count + find + `P
 | DMD036 | Deck already claimed (returns 409) |
 | DMD044 | Invalid deck change, such as a count below 1 or more than two commanders (returns 400) |
 | DMD048 | The deck was changed by other requests three times in a row during an edit (returns 409) |
+| DMD049 | Favoriting one's own deck (returns 400) |
 | DMD040 | ai-api rejected the request (401, 422 and 429 pass through; any other 4xx returns 502) |
 | DMD041 | ai-api unavailable (returns 503) |
 | DMD042 | The deck has no cards to send to the AI (returns 422) |
