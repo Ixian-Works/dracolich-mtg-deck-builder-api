@@ -5,7 +5,6 @@ import dm.dracolich.deckBuilder.data.entity.DeckEntity;
 import dm.dracolich.deckBuilder.dto.ValidationViolationDto;
 import dm.dracolich.deckBuilder.dto.enums.CardCategory;
 import dm.dracolich.mtgLibrary.dto.enums.Color;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -28,6 +27,18 @@ class CommanderRuleSetTest {
     private static DeckCardEntity card(String name, int count, CardCategory board, Color... colours) {
         return DeckCardEntity.builder().cardId(name).name(name).count(count).cardCategory(board)
                 .colors(Set.of(colours)).colorIdentity(Set.of(colours)).build();
+    }
+
+    /** The card as the library now snapshots one whose text allows any number of copies. */
+    private static DeckCardEntity anyNumber(DeckCardEntity card) {
+        card.setAnyNumberInDeck(true);
+        return card;
+    }
+
+    /** The card as the library now snapshots one whose text allows at most {@code max} copies. */
+    private static DeckCardEntity upTo(int max, DeckCardEntity card) {
+        card.setMaxInDeck(max);
+        return card;
     }
 
     private static DeckCardEntity red(String name) {
@@ -95,24 +106,38 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), old))).containsExactly("color_identity");
     }
 
-    // ---- What the rule set doesn't do yet ----
-
-    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#41: cards whose text allows any number of copies")
     @ParameterizedTest
     @ValueSource(strings = {"Relentless Rats", "Persistent Petitioners", "Dragon's Approach"})
     void cardsThatAllowAnyNumberOfCopies(String name) {
-        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card(name, 20, MAINBOARD)))).isEmpty();
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), anyNumber(card(name, 20, MAINBOARD))))).isEmpty();
     }
 
-    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#41: Seven Dwarves allows up to seven copies")
     @Test
     void sevenDwarvesUpToSeven() {
-        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Seven Dwarves", 7, MAINBOARD, Color.R)))).isEmpty();
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), upTo(7, card("Seven Dwarves", 7, MAINBOARD, Color.R))))).isEmpty();
     }
 
     @Test
     void eightSevenDwarvesAreTooMany() {
-        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Seven Dwarves", 8, MAINBOARD, Color.R)))).containsExactly("singleton");
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), upTo(7, card("Seven Dwarves", 8, MAINBOARD, Color.R))))).containsExactly("singleton");
+    }
+
+    @Test
+    void anEntrySavedBeforeTheLimitWasRecordedIsJudgedAsOneCopy() {
+        // Until it is added again and picks up the library's limit.
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Relentless Rats", 20, MAINBOARD)))).containsExactly("singleton");
+    }
+
+    @Test
+    void theCommanderAndTheSameCardInTheMainboardAreTwoCopies() {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Krenko", 1, MAINBOARD, Color.R)))).containsExactly("singleton");
+    }
+
+    @Test
+    void theCommandersCardInTheSideboardOrMaybeBoardChangesNothing() {
+        // Neither board is part of a Commander deck (#42).
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")),
+                card("Krenko", 1, SIDEBOARD, Color.R), card("Krenko", 1, MAYBE_BOARD, Color.R)))).isEmpty();
     }
 
     @Test

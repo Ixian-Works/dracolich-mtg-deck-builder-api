@@ -216,4 +216,51 @@ class DeckServiceImplCardsTest {
             assertThat(c.getArtist()).isEqualTo("Christopher Moeller");
         });
     }
+
+    @Test
+    void anAddedCardCarriesItsOwnLimitOnCopies() {
+        deckWith();
+        libraryHas("rats", Color.B);
+        libraryCards.get("rats").setAnyNumberInDeck(true);
+        libraryHas("dwarves", Color.R);
+        libraryCards.get("dwarves").setMaxInDeck(7);
+
+        StepVerifier.create(asOwner(service.addCardToDeck(DECK_ID, new CardRequest("rats", MAINBOARD, 20))))
+                .expectNextCount(1).verifyComplete();
+        StepVerifier.create(asOwner(service.addCardToDeck(DECK_ID, new CardRequest("dwarves", MAINBOARD, 7))))
+                .expectNextCount(1).verifyComplete();
+
+        assertThat(saved.get().getCards()).extracting(c -> c.getCardId() + " " + c.getAnyNumberInDeck() + " " + c.getMaxInDeck())
+                .containsExactlyInAnyOrder("rats true null", "dwarves null 7");
+    }
+
+    @Test
+    void anOlderEntryGainsItsLimitWhenTheCardIsAddedAgain() {
+        deckWith(entry("rats", MAINBOARD, 10));
+        libraryHas("rats", Color.B);
+        libraryCards.get("rats").setAnyNumberInDeck(true);
+
+        StepVerifier.create(asOwner(service.addCardToDeck(DECK_ID, new CardRequest("rats", MAINBOARD, 1))))
+                .expectNextCount(1).verifyComplete();
+
+        assertThat(saved.get().getCards()).singleElement().satisfies(c -> {
+            assertThat(c.getCount()).isEqualTo(11);
+            assertThat(c.getAnyNumberInDeck()).isTrue();
+        });
+    }
+
+    @Test
+    void anOlderEntryGainsItsOwnNumberWhenTheCardIsAddedAgain() {
+        deckWith(entry("dwarves", MAINBOARD, 5));
+        libraryHas("dwarves", Color.R);
+        libraryCards.get("dwarves").setMaxInDeck(7);
+
+        StepVerifier.create(asOwner(service.addCardToDeck(DECK_ID, new CardRequest("dwarves", MAINBOARD, 1))))
+                .expectNextCount(1).verifyComplete();
+
+        assertThat(saved.get().getCards()).singleElement().satisfies(c -> {
+            assertThat(c.getCount()).isEqualTo(6);
+            assertThat(c.getMaxInDeck()).isEqualTo(7);
+        });
+    }
 }

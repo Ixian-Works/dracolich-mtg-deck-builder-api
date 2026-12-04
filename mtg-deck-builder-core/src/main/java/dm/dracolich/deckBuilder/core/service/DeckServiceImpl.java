@@ -531,6 +531,8 @@ public class DeckServiceImpl implements DeckService {
                         ? libraryCard.getDefaultArt().getImageUris() : null)
                 .artist(libraryCard.getDefaultArt() != null
                         ? libraryCard.getDefaultArt().getArtist() : null)
+                .anyNumberInDeck(libraryCard.getAnyNumberInDeck())
+                .maxInDeck(libraryCard.getMaxInDeck())
                 .count(count)
                 .cardCategory(category)
                 .build();
