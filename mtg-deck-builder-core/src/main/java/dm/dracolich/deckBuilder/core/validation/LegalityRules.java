@@ -51,7 +51,7 @@ public final class LegalityRules {
             return new Library(Map.of(), false);
         }
 
-        private CardDto card(String id) {
+        CardDto card(String id) {
             return id == null ? null : cards.get(id);
         }
     }
