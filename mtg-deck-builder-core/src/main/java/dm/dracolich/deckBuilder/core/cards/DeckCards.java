@@ -1,5 +1,6 @@
 package dm.dracolich.deckBuilder.core.cards;
 
+import dm.dracolich.deckBuilder.core.stats.DeckStatsCalculator;
 import dm.dracolich.deckBuilder.data.entity.DeckCardEntity;
 import dm.dracolich.deckBuilder.data.entity.DeckEntity;
 import dm.dracolich.deckBuilder.dto.enums.CardCategory;
@@ -8,7 +9,9 @@ import dm.dracolich.mtgLibrary.dto.enums.Color;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -63,6 +66,37 @@ public final class DeckCards {
         return cards.stream().mapToInt(c -> c.getCount() != null ? c.getCount() : 1).sum();
     }
 
+    /**
+     * The copies of each card among {@code cards}, by name, in the order first seen. A card's copies are
+     * counted together whatever board or zone they sit in, and printings of one card share its name.
+     */
+    public static Map<String, Integer> copiesByCard(Collection<DeckCardEntity> cards) {
+        Map<String, Integer> copies = new LinkedHashMap<>();
+        for (DeckCardEntity card : cards) {
+            if (card == null || card.getName() == null) continue;
+            copies.merge(card.getName(), card.getCount() != null ? card.getCount() : 1, Integer::sum);
+        }
+        return copies;
+    }
+
+    /**
+     * How many copies of the card named {@code name} a deck may hold: any number for a basic land or a card
+     * whose text says so, the card's own number where it gives one, and otherwise {@code formatLimit}. A
+     * limit on any entry of the card counts, so a deck saved before the limits were snapshotted is judged
+     * by the format until one of its entries is added again.
+     */
+    public static int copyLimit(Collection<DeckCardEntity> cards, String name, int formatLimit) {
+        int limit = formatLimit;
+        for (DeckCardEntity card : cards) {
+            if (card == null || !name.equals(card.getName())) continue;
+            if (Boolean.TRUE.equals(card.getAnyNumberInDeck()) || DeckStatsCalculator.isBasicLand(card)) {
+                return Integer.MAX_VALUE;
+            }
+            if (card.getMaxInDeck() != null) limit = Math.max(limit, card.getMaxInDeck());
+        }
+        return limit;
+    }
+
     /** Adds the card to its board, or raises the count of the entry already there. */
     public static void add(DeckEntity deck, DeckCardEntity card) {
         int count = requirePositive(card.getCount(), "count");
@@ -75,6 +109,8 @@ public final class DeckCards {
                     // An entry saved before colour identity was snapshotted picks it up here.
                     if (existing.getColorIdentity() == null) existing.setColorIdentity(card.getColorIdentity());
                     if (existing.getArtist() == null) existing.setArtist(card.getArtist());
+                    if (existing.getAnyNumberInDeck() == null) existing.setAnyNumberInDeck(card.getAnyNumberInDeck());
+                    if (existing.getMaxInDeck() == null) existing.setMaxInDeck(card.getMaxInDeck());
                 },
                 () -> deck.getCards().add(card));
     }
@@ -175,6 +211,8 @@ public final class DeckCards {
                 .typeLine(entry.getTypeLine())
                 .imageUri(entry.getImageUri())
                 .artist(entry.getArtist())
+                .anyNumberInDeck(entry.getAnyNumberInDeck())
+                .maxInDeck(entry.getMaxInDeck())
                 .count(count)
                 .cardCategory(board)
                 .build();

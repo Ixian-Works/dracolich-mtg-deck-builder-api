@@ -1,7 +1,6 @@
 package dm.dracolich.deckBuilder.core.validation;
 
 import dm.dracolich.deckBuilder.core.cards.DeckCards;
-import dm.dracolich.deckBuilder.core.stats.DeckStatsCalculator;
 import dm.dracolich.deckBuilder.data.entity.DeckCardEntity;
 import dm.dracolich.deckBuilder.data.entity.DeckEntity;
 import dm.dracolich.deckBuilder.dto.ValidationViolationDto;
@@ -51,14 +50,15 @@ public class SingletonFormatRuleSet implements FormatRuleSet {
                     name + " decks must have exactly " + deckSize + " cards (got " + total + ")",
                     null, ValidationSeverity.ERROR));
         }
-        for (DeckCardEntity card : main) {
-            int count = card.getCount() != null ? card.getCount() : 1;
-            if (count > 1 && !DeckStatsCalculator.isBasicLand(card)) {
-                violations.add(new ValidationViolationDto("singleton",
-                        card.getName() + " appears " + count + " times — " + name + " is a singleton format",
-                        card.getName(), ValidationSeverity.ERROR));
-            }
-        }
+        DeckCards.copiesByCard(main).forEach((card, count) -> {
+            int limit = DeckCards.copyLimit(main, card, 1);
+            if (count <= limit) return;
+            violations.add(new ValidationViolationDto("singleton",
+                    limit == 1
+                            ? card + " appears " + count + " times — " + name + " is a singleton format"
+                            : card + " appears " + count + " times — its own text allows at most " + limit,
+                    card, ValidationSeverity.ERROR));
+        });
         return violations;
     }
 }
