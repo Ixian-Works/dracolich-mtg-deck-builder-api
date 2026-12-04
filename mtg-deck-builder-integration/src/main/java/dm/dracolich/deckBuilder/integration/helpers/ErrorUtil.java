@@ -33,8 +33,9 @@ public final class ErrorUtil {
     }
 
     /**
-     * ai-api answered with a 4xx. Two of those are about the player's request and keep their
-     * status: 422 (the model declined) and 429 (rate limited). Any other 4xx means deck-builder
+     * ai-api answered with a 4xx. Three of those are about the player's request and keep their
+     * status: 401 (the token expired while the assistant worked), 422 (the model declined) and 429
+     * (rate limited). Any other 4xx means deck-builder
      * sent something ai-api would not take, which is this service's fault and not the caller's,
      * so it becomes a 502.
      *
@@ -43,6 +44,7 @@ public final class ErrorUtil {
     public static ResponseException aiRejected(HttpStatusCode upstreamStatus, String message,
                                                List<ApiError> upstreamErrors) {
         HttpStatus status = switch (upstreamStatus.value()) {
+            case 401 -> HttpStatus.UNAUTHORIZED;
             case 422 -> HttpStatus.UNPROCESSABLE_CONTENT;
             case 429 -> HttpStatus.TOO_MANY_REQUESTS;
             default -> HttpStatus.BAD_GATEWAY;
