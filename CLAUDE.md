@@ -445,8 +445,8 @@ clone self-starting; the missing values are the point.
 Current pins in `pom.xml`:
 
 ```xml
-<dracolich.forge.version>8.1.2</dracolich.forge.version>     <!-- >=8.1.0 for the SSE-aware DmdResponseWrapper -->
-<dracolich.mtg-library.version>1.2.0</dracolich.mtg-library.version>
+<dracolich.forge.version>8.1.4</dracolich.forge.version>     <!-- >=8.1.4 for failures that read back as failures, and DMD055 -->
+<dracolich.mtg-library.version>1.12.1</dracolich.mtg-library.version>
 <dracolich.ai-api.version>1.2.0</dracolich.ai-api.version>   <!-- >=1.1.0 for IssueDto + topic on CardSuggestionDto -->
 ```
 
