@@ -248,4 +248,19 @@ class DeckServiceImplCardsTest {
             assertThat(c.getAnyNumberInDeck()).isTrue();
         });
     }
+
+    @Test
+    void anOlderEntryGainsItsOwnNumberWhenTheCardIsAddedAgain() {
+        deckWith(entry("dwarves", MAINBOARD, 5));
+        libraryHas("dwarves", Color.R);
+        libraryCards.get("dwarves").setMaxInDeck(7);
+
+        StepVerifier.create(asOwner(service.addCardToDeck(DECK_ID, new CardRequest("dwarves", MAINBOARD, 1))))
+                .expectNextCount(1).verifyComplete();
+
+        assertThat(saved.get().getCards()).singleElement().satisfies(c -> {
+            assertThat(c.getCount()).isEqualTo(6);
+            assertThat(c.getMaxInDeck()).isEqualTo(7);
+        });
+    }
 }
