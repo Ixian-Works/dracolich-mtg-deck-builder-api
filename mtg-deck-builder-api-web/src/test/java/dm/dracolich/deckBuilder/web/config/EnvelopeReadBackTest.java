@@ -1,6 +1,7 @@
 package dm.dracolich.deckBuilder.web.config;
 
 import dm.dracolich.deckBuilder.core.service.DeckService;
+import dm.dracolich.deckBuilder.integration.CallerToken;
 import dm.dracolich.deckBuilder.integration.config.AiApiConfig;
 import dm.dracolich.deckBuilder.integration.config.MtgLibraryConfig;
 import dm.dracolich.deckBuilder.web.controller.DeckController;
@@ -64,8 +65,11 @@ class EnvelopeReadBackTest {
                 .toList();
     }
 
+    /** Read as a player's request reads it: the client for the assistant's service calls only with a player's token. */
     private static DmdResponse<Object> readBack(WebClient client) {
-        return client.get().uri("/anything").exchangeToMono(response -> response.bodyToMono(ENVELOPE)).block();
+        return client.get().uri("/anything").exchangeToMono(response -> response.bodyToMono(ENVELOPE))
+                .contextWrite(context -> CallerToken.put(context, "a-token"))
+                .block();
     }
 
     @Test
