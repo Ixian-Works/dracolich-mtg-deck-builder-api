@@ -5,7 +5,6 @@ import dm.dracolich.deckBuilder.data.entity.DeckEntity;
 import dm.dracolich.deckBuilder.dto.DeckStatsDto;
 import dm.dracolich.deckBuilder.dto.enums.CardCategory;
 import dm.dracolich.mtgLibrary.dto.enums.Color;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -72,9 +71,17 @@ class DeckStatsNumbersTest {
                 .singleElement().asString().startsWith("High average mana value (4.52)");
     }
 
-    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#45: the low-land warning is skipped when there are no lands at all")
     @Test
     void aDeckWithNoLandsIsWarnedAbout() {
-        assertThat(stats(spells(60)).warnings()).isNotEmpty();
+        assertThat(stats(spells(60)).warnings()).singleElement().asString().startsWith("Low land count (0/60)");
+    }
+
+    @Test
+    void aDeckJustStartedHasNoLandWarning() {
+        assertThat(stats().warnings()).isEmpty();
+        assertThat(stats(spells(3)).warnings()).isEmpty();
+        assertThat(stats(lands(3)).warnings()).isEmpty();
+        assertThat(stats(spells(19)).warnings()).isEmpty();
+        assertThat(stats(spells(20)).warnings()).hasSize(1);
     }
 }
