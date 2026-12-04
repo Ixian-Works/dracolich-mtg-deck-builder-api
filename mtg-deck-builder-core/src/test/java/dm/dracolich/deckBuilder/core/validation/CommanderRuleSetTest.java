@@ -127,6 +127,13 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Krenko", 1, MAINBOARD, Color.R)))).containsExactly("singleton");
     }
 
+    @Test
+    void theCommandersCardInTheSideboardOrMaybeBoardChangesNothing() {
+        // Neither board is part of a Commander deck (#42).
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")),
+                card("Krenko", 1, SIDEBOARD, Color.R), card("Krenko", 1, MAYBE_BOARD, Color.R)))).isEmpty();
+    }
+
     // ---- What the rule set doesn't do yet ----
 
     @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#43: the check reads a card's colours, not its colour identity")
