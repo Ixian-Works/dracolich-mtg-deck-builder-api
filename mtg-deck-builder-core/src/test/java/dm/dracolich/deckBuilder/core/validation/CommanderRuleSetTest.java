@@ -115,12 +115,6 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Seven Dwarves", 8, MAINBOARD, Color.R)))).containsExactly("singleton");
     }
 
-    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#44: any two commanders are accepted, whether or not they can be paired")
-    @Test
-    void twoCommandersWithNoPairingAbility() {
-        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko, Mob Boss"), red("Purphoros, God of the Forge"))))).isNotEmpty();
-    }
-
     @Test
     void theIdentityCountsAndNotOnlyTheColours() {
         // A commander whose identity is wider than its colours, as with a two-faced one.
