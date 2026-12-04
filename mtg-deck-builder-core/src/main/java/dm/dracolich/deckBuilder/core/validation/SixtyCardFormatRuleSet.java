@@ -1,5 +1,6 @@
 package dm.dracolich.deckBuilder.core.validation;
 
+import dm.dracolich.deckBuilder.core.cards.DeckCards;
 import dm.dracolich.deckBuilder.core.stats.DeckStatsCalculator;
 import dm.dracolich.deckBuilder.data.entity.DeckCardEntity;
 import dm.dracolich.deckBuilder.data.entity.DeckEntity;
@@ -50,7 +51,7 @@ public class SixtyCardFormatRuleSet implements FormatRuleSet {
     }
 
     private void validateMainboardSize(DeckEntity deck, List<ValidationViolationDto> violations) {
-        int mainboard = countByCategory(deck, CardCategory.MAINBOARD);
+        int mainboard = DeckCards.copies(DeckCards.on(deck, CardCategory.MAINBOARD));
         if (mainboard < MIN_MAINBOARD) {
             violations.add(new ValidationViolationDto(
                     "mainboard_size",
@@ -61,7 +62,7 @@ public class SixtyCardFormatRuleSet implements FormatRuleSet {
     }
 
     private void validateSideboardSize(DeckEntity deck, List<ValidationViolationDto> violations) {
-        int sideboard = countByCategory(deck, CardCategory.SIDEBOARD);
+        int sideboard = DeckCards.copies(DeckCards.on(deck, CardCategory.SIDEBOARD));
         if (sideboard > MAX_SIDEBOARD) {
             violations.add(new ValidationViolationDto(
                     "sideboard_size",
@@ -97,15 +98,5 @@ public class SixtyCardFormatRuleSet implements FormatRuleSet {
                 .filter(c -> name.equals(c.getName()))
                 .findFirst()
                 .orElse(null);
-    }
-
-    private int countByCategory(DeckEntity deck, CardCategory category) {
-        if (deck.getCards() == null) return 0;
-        int total = 0;
-        for (DeckCardEntity card : deck.getCards()) {
-            if (card.getCardCategory() != category) continue;
-            total += card.getCount() != null ? card.getCount() : 1;
-        }
-        return total;
     }
 }

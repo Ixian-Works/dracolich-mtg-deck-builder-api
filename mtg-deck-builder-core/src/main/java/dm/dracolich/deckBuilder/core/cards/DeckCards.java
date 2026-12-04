@@ -6,8 +6,10 @@ import dm.dracolich.deckBuilder.dto.enums.CardCategory;
 import dm.dracolich.mtgLibrary.dto.enums.Color;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -36,6 +38,29 @@ public final class DeckCards {
         return deck.getCards().stream()
                 .filter(c -> c.getCardId().equals(cardId) && boardOf(c) == board)
                 .findFirst();
+    }
+
+    /** The cards on one board; an entry saved without a board is on the mainboard. */
+    public static List<DeckCardEntity> on(DeckEntity deck, CardCategory board) {
+        if (deck.getCards() == null) return List.of();
+        return deck.getCards().stream().filter(Objects::nonNull).filter(c -> boardOf(c) == board).toList();
+    }
+
+    /**
+     * The cards a deck is made of, for the rules and the statistics alike: the commanders and the
+     * mainboard. The sideboard is apart, for the formats that have one, and the maybe board is never
+     * in the deck.
+     */
+    public static List<DeckCardEntity> mainDeck(DeckEntity deck) {
+        List<DeckCardEntity> main = new ArrayList<>();
+        if (deck.getCommander() != null) deck.getCommander().stream().filter(Objects::nonNull).forEach(main::add);
+        main.addAll(on(deck, CardCategory.MAINBOARD));
+        return main;
+    }
+
+    /** How many copies the entries hold; an entry without a count is one. */
+    public static int copies(Collection<DeckCardEntity> cards) {
+        return cards.stream().mapToInt(c -> c.getCount() != null ? c.getCount() : 1).sum();
     }
 
     /** Adds the card to its board, or raises the count of the entry already there. */

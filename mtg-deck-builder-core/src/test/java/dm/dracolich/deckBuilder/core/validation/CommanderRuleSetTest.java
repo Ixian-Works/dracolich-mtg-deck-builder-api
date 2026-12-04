@@ -16,6 +16,7 @@ import java.util.Set;
 
 import static dm.dracolich.deckBuilder.dto.enums.CardCategory.MAINBOARD;
 import static dm.dracolich.deckBuilder.dto.enums.CardCategory.MAYBE_BOARD;
+import static dm.dracolich.deckBuilder.dto.enums.CardCategory.SIDEBOARD;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -82,6 +83,11 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko"), card("Thrasios", 1, null, Color.U)), card("Counterspell", 1, MAINBOARD, Color.U)))).isEmpty();
     }
 
+    @Test
+    void commanderHasNoSideboardSoItChangesNoAnswer() {
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Counterspell", 2, SIDEBOARD, Color.U)))).isEmpty();
+    }
+
     // ---- What the rule set doesn't do yet ----
 
     @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#41: cards whose text allows any number of copies")
@@ -119,7 +125,6 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), signet))).containsExactly("color_identity");
     }
 
-    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#42: the maybe board counts toward the size, the copies and the colours")
     @Test
     void theMaybeBoardIsNotInTheDeck() {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Counterspell", 2, MAYBE_BOARD, Color.U)))).isEmpty();
