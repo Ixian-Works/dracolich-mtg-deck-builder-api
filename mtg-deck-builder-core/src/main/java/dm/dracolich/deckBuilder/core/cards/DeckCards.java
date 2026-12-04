@@ -61,6 +61,18 @@ public final class DeckCards {
         return main;
     }
 
+    /**
+     * The card's colour identity. An entry saved before it was snapshotted falls back to its colours,
+     * and colourless isn't a colour.
+     */
+    public static Set<Color> identityOf(DeckCardEntity card) {
+        Set<Color> known = card.getColorIdentity() != null ? card.getColorIdentity() : card.getColors();
+        Set<Color> identity = EnumSet.noneOf(Color.class);
+        if (known != null) identity.addAll(known);
+        identity.remove(Color.C);
+        return identity;
+    }
+
     /** How many copies the entries hold; an entry without a count is one. */
     public static int copies(Collection<DeckCardEntity> cards) {
         return cards.stream().mapToInt(c -> c.getCount() != null ? c.getCount() : 1).sum();
@@ -231,10 +243,8 @@ public final class DeckCards {
                 : deck.getCards().stream().filter(c -> boardOf(c) != CardCategory.MAYBE_BOARD).toList();
         Set<Color> identity = EnumSet.noneOf(Color.class);
         for (DeckCardEntity card : source) {
-            Set<Color> colors = card.getColorIdentity() != null ? card.getColorIdentity() : card.getColors();
-            if (colors != null) identity.addAll(colors);
+            identity.addAll(identityOf(card));
         }
-        identity.remove(Color.C);
         deck.setColors(new TreeSet<>(identity));
     }
 

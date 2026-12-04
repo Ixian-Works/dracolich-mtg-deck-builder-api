@@ -5,7 +5,6 @@ import dm.dracolich.deckBuilder.data.entity.DeckEntity;
 import dm.dracolich.deckBuilder.dto.ValidationViolationDto;
 import dm.dracolich.deckBuilder.dto.enums.CardCategory;
 import dm.dracolich.mtgLibrary.dto.enums.Color;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -100,6 +99,13 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), card("Counterspell", 2, SIDEBOARD, Color.U)))).isEmpty();
     }
 
+    @Test
+    void anEntrySavedBeforeIdentityWasRecordedFallsBackToItsColours() {
+        DeckCardEntity old = card("Counterspell", 1, MAINBOARD, Color.U);
+        old.setColorIdentity(null);
+        assertThat(rulesBrokenBy(hundred(List.of(red("Krenko")), old))).containsExactly("color_identity");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"Relentless Rats", "Persistent Petitioners", "Dragon's Approach"})
     void cardsThatAllowAnyNumberOfCopies(String name) {
@@ -134,9 +140,6 @@ class CommanderRuleSetTest {
                 card("Krenko", 1, SIDEBOARD, Color.R), card("Krenko", 1, MAYBE_BOARD, Color.R)))).isEmpty();
     }
 
-    // ---- What the rule set doesn't do yet ----
-
-    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#43: the check reads a card's colours, not its colour identity")
     @Test
     void theIdentityCountsAndNotOnlyTheColours() {
         // A commander whose identity is wider than its colours, as with a two-faced one.
@@ -145,7 +148,6 @@ class CommanderRuleSetTest {
         assertThat(rulesBrokenBy(hundred(List.of(twoFaced), card("Counterspell", 1, MAINBOARD, Color.U)))).isEmpty();
     }
 
-    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#43: a colourless card with a coloured identity passes")
     @Test
     void aColourlessCardWithAColouredIdentityIsOutside() {
         DeckCardEntity signet = card("Azorius Signet", 1, MAINBOARD);
