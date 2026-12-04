@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -37,6 +38,9 @@ final class StubAiApi implements AutoCloseable {
     final List<JsonNode> chatRequests = new CopyOnWriteArrayList<>();
     /** Every request line, such as {@code POST /agent/chat}, in order. */
     final List<String> requests = new CopyOnWriteArrayList<>();
+
+    /** The {@code Authorization} header of every request, or {@code none}, in order. */
+    final List<String> authorizations = new CopyOnWriteArrayList<>();
 
     private volatile Failure sessionFailure;
     private volatile Failure chatFailure;
@@ -76,6 +80,7 @@ final class StubAiApi implements AutoCloseable {
 
     private void session(HttpExchange exchange) throws IOException {
         requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+        authorizations.add(Optional.ofNullable(exchange.getRequestHeaders().getFirst("Authorization")).orElse("none"));
         if ("GET".equals(exchange.getRequestMethod())) {
             respond(exchange, 200, "application/json", envelope("""
                     {"id": "%s", "session_type": "ANALYSIS",
@@ -115,6 +120,7 @@ final class StubAiApi implements AutoCloseable {
 
     private void chat(HttpExchange exchange) throws IOException {
         requests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
+        authorizations.add(Optional.ofNullable(exchange.getRequestHeaders().getFirst("Authorization")).orElse("none"));
         chatRequests.add(JSON.readTree(exchange.getRequestBody().readAllBytes()));
 
         Failure failure = chatFailure;

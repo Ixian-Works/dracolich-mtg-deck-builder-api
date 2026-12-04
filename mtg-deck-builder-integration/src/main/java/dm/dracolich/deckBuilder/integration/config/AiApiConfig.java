@@ -1,5 +1,6 @@
 package dm.dracolich.deckBuilder.integration.config;
 
+import dm.dracolich.deckBuilder.integration.CallerToken;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +25,7 @@ public class AiApiConfig {
         return WebClient.builder()
                 .baseUrl(baseUrl)
                 .defaultHeader("Accept", "application/json")
+                .filter(CallerToken.forward())
                 .codecs(configurer -> {
                     configurer.defaultCodecs().maxInMemorySize(4 * 1024 * 1024);
                     configurer.defaultCodecs().jacksonJsonDecoder(new JacksonJsonDecoder(mapper));
