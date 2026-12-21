@@ -186,7 +186,7 @@ copyable by link came with Ixian-Works/dracolich-mtg-deck-builder-api#34.
 
 ```
 cardId (FK → mtg-library-api), name, manaCost, cmc, colors, typeLine,
-imageUri (Map<String,String> — Scryfall sizes), artist, count, cardCategory
+imageUri (Map<String,String> — Scryfall sizes), artist, anyNumberInDeck, maxInDeck, count, cardCategory
 ```
 
 Display data is denormalized for fast deck reads. Card identity stays referential via `cardId`. The `(cardId, cardCategory)` pair is the unique key when targeting a specific copy via PUT/DELETE — same `cardId` can appear with different `cardCategory` values across MAINBOARD / SIDEBOARD / MAYBE_BOARD.
@@ -227,11 +227,16 @@ Stores the full structured AI response so cache hits skip the AI call entirely. 
 
 | Class | Format(s) | Rules enforced |
 |---|---|---|
-| `CommanderRuleSet` | `COMMANDER`, `DUEL`, `PRE_DH`, `PAUPER_COMMANDER`, `BRAWL`, `HISTORIC_BRAWL` (100 cards); `STANDARD_BRAWL`, `OATHBREAKER` (60) | the exact size counting the commanders, 1-2 commanders (Partner/Background), singleton (basics excluded), color identity ⊆ commander |
-| `SixtyCardFormatRuleSet` | `STANDARD`, `PIONEER`, `MODERN`, `LEGACY`, `VINTAGE`, `PAUPER`, `PENNY`, `HISTORIC`, `ALCHEMY`, `EXPLORER`, `TIMELESS`, `OLDSCHOOL`, `PREMODERN`, `FUTURE` | no commander allowed, mainboard ≥60, sideboard ≤15, ≤4 of each non-basic across mainboard+sideboard |
-| `SingletonFormatRuleSet` | `GLADIATOR` | exactly 100 cards, singleton (basics excluded), no commander |
+| `CommanderRuleSet` | `COMMANDER`, `DUEL`, `PRE_DH`, `PAUPER_COMMANDER`, `BRAWL`, `HISTORIC_BRAWL` (100 cards); `STANDARD_BRAWL`, `OATHBREAKER` (60) | the exact size counting the commanders, 1-2 commanders (Partner/Background), singleton across the commanders and the mainboard (basics and the card's own limit excepted), color identity ⊆ commander |
+| `SixtyCardFormatRuleSet` | `STANDARD`, `PIONEER`, `MODERN`, `LEGACY`, `VINTAGE`, `PAUPER`, `PENNY`, `HISTORIC`, `ALCHEMY`, `EXPLORER`, `TIMELESS`, `OLDSCHOOL`, `PREMODERN`, `FUTURE` | no commander allowed, mainboard ≥60, sideboard ≤15, ≤4 of each card across mainboard+sideboard (basics and the card's own limit excepted) |
+| `SingletonFormatRuleSet` | `GLADIATOR` | exactly 100 cards, singleton (basics and the card's own limit excepted), no commander |
 | `LegalityRules` | all | no `banned` or `not_legal` card, at most one copy of a `restricted` one; in `DUEL` a `restricted` card is banned as the commander and allowed in the deck |
 | `CommanderPairRules` | `COMMANDER` | each commander can be one (`commander_not_allowed`), and two can be so together (`commander_pair`) |
+
+**A card's own limit on copies** is snapshotted from the library's `any_number_in_deck` (Relentless Rats) and
+`max_in_deck` (Seven Dwarves, seven) when the card is added, and `DeckCards.copyLimit` reads it. Copies are
+counted per card name across the boards that are part of the deck (`DeckCards.copiesByCard`). An entry
+saved before the limit was snapshotted is judged by the format's own limit until the card is added again.
 
 `FormatRuleSetRegistry` is a `@Component` with an `EnumMap` lookup. Its switch has no default, so a format
 added to the library's enum doesn't compile until it has its rules.

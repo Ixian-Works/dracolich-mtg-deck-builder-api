@@ -2,7 +2,6 @@ package dm.dracolich.deckBuilder.core.validation;
 
 import dm.dracolich.deckBuilder.core.cards.DeckCards;
 import dm.dracolich.deckBuilder.dto.enums.CardCategory;
-import dm.dracolich.deckBuilder.core.stats.DeckStatsCalculator;
 import dm.dracolich.deckBuilder.data.entity.DeckCardEntity;
 import dm.dracolich.deckBuilder.data.entity.DeckEntity;
 import dm.dracolich.deckBuilder.dto.ValidationViolationDto;
@@ -89,17 +88,23 @@ public class CommanderRuleSet implements FormatRuleSet {
         }
     }
 
+    /**
+     * One copy of each card in the deck, the commanders included, so a commander that is also in the
+     * mainboard is two copies. Basic lands and cards whose text allows more are the exceptions.
+     */
     private void validateSingleton(DeckEntity deck, List<ValidationViolationDto> violations) {
-        for (DeckCardEntity card : DeckCards.on(deck, CardCategory.MAINBOARD)) {
-            int count = card.getCount() != null ? card.getCount() : 1;
-            if (count > 1 && !DeckStatsCalculator.isBasicLand(card)) {
-                violations.add(new ValidationViolationDto(
-                        "singleton",
-                        card.getName() + " appears " + count + " times — " + FormatNames.of(format) + " is a singleton format",
-                        card.getName(),
-                        ValidationSeverity.ERROR));
-            }
-        }
+        List<DeckCardEntity> cards = DeckCards.mainDeck(deck);
+        DeckCards.copiesByCard(cards).forEach((name, count) -> {
+            int limit = DeckCards.copyLimit(cards, name, 1);
+            if (count <= limit) return;
+            violations.add(new ValidationViolationDto(
+                    "singleton",
+                    limit == 1
+                            ? name + " appears " + count + " times — " + FormatNames.of(format) + " is a singleton format"
+                            : name + " appears " + count + " times — its own text allows at most " + limit,
+                    name,
+                    ValidationSeverity.ERROR));
+        });
     }
 
     private void validateColorIdentity(DeckEntity deck, List<ValidationViolationDto> violations) {

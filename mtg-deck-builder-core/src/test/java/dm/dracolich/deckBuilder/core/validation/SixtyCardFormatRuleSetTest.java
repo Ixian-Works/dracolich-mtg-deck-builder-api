@@ -5,7 +5,6 @@ import dm.dracolich.deckBuilder.data.entity.DeckEntity;
 import dm.dracolich.deckBuilder.dto.ValidationViolationDto;
 import dm.dracolich.deckBuilder.dto.enums.CardCategory;
 import dm.dracolich.mtgLibrary.dto.enums.Format;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -20,6 +19,16 @@ class SixtyCardFormatRuleSetTest {
 
     private static DeckCardEntity card(String name, int count, CardCategory board) {
         return DeckCardEntity.builder().cardId(name).name(name).count(count).cardCategory(board).build();
+    }
+
+    private static DeckCardEntity anyNumber(DeckCardEntity card) {
+        card.setAnyNumberInDeck(true);
+        return card;
+    }
+
+    private static DeckCardEntity upTo(int max, DeckCardEntity card) {
+        card.setMaxInDeck(max);
+        return card;
     }
 
     private static List<String> rulesBrokenBy(DeckCardEntity... cards) {
@@ -58,10 +67,24 @@ class SixtyCardFormatRuleSetTest {
                 .cards(List.of(card("Mountain", 60, MAINBOARD))).build())).containsExactly("no_commander");
     }
 
-    @Disabled("Ixian-Works/dracolich-mtg-deck-builder-api#41: cards whose text allows more than four copies")
     @Test
     void cardsThatAllowMoreThanFour() {
-        assertThat(rulesBrokenBy(card("Swamp", 30, MAINBOARD), card("Relentless Rats", 30, MAINBOARD), card("Seven Dwarves", 7, MAINBOARD))).isEmpty();
+        assertThat(rulesBrokenBy(card("Swamp", 23, MAINBOARD), anyNumber(card("Relentless Rats", 30, MAINBOARD)),
+                upTo(7, card("Seven Dwarves", 7, MAINBOARD)))).isEmpty();
+        // Twenty in the deck and ten in the sideboard are still any number.
+        assertThat(rulesBrokenBy(card("Swamp", 40, MAINBOARD), anyNumber(card("Relentless Rats", 20, MAINBOARD)),
+                anyNumber(card("Relentless Rats", 10, SIDEBOARD)))).isEmpty();
+    }
+
+    @Test
+    void sevenDwarvesAcrossTheBoardsAtMostSeven() {
+        assertThat(rulesBrokenBy(card("Swamp", 54, MAINBOARD), upTo(7, card("Seven Dwarves", 6, MAINBOARD)),
+                upTo(7, card("Seven Dwarves", 2, SIDEBOARD)))).containsExactly("four_of");
+    }
+
+    @Test
+    void anEntrySavedBeforeTheLimitWasRecordedIsJudgedAsFourCopies() {
+        assertThat(rulesBrokenBy(card("Swamp", 30, MAINBOARD), card("Relentless Rats", 30, MAINBOARD))).containsExactly("four_of");
     }
 
     @Test

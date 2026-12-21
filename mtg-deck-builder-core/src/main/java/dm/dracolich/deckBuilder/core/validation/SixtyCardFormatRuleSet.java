@@ -1,7 +1,6 @@
 package dm.dracolich.deckBuilder.core.validation;
 
 import dm.dracolich.deckBuilder.core.cards.DeckCards;
-import dm.dracolich.deckBuilder.core.stats.DeckStatsCalculator;
 import dm.dracolich.deckBuilder.data.entity.DeckCardEntity;
 import dm.dracolich.deckBuilder.data.entity.DeckEntity;
 import dm.dracolich.deckBuilder.dto.ValidationViolationDto;
@@ -10,9 +9,8 @@ import dm.dracolich.deckBuilder.dto.enums.ValidationSeverity;
 import dm.dracolich.mtgLibrary.dto.enums.Format;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
 
 public class SixtyCardFormatRuleSet implements FormatRuleSet {
 
@@ -72,31 +70,26 @@ public class SixtyCardFormatRuleSet implements FormatRuleSet {
         }
     }
 
+    /**
+     * At most four copies of each card across the boards that are part of the deck, the mainboard and
+     * the sideboard. Basic lands and cards whose text allows more are the exceptions.
+     */
     private void validateFourOf(DeckEntity deck, List<ValidationViolationDto> violations) {
         if (deck.getCards() == null) return;
-        Map<String, Integer> totals = new HashMap<>();
-        for (DeckCardEntity card : deck.getCards()) {
-            if (card.getCardCategory() == CardCategory.MAYBE_BOARD) continue;
-            int count = card.getCount() != null ? card.getCount() : 1;
-            totals.merge(card.getName(), count, Integer::sum);
-        }
-        for (Map.Entry<String, Integer> e : totals.entrySet()) {
-            if (e.getValue() <= MAX_COPIES) continue;
-            DeckCardEntity sample = sampleByName(deck, e.getKey());
-            if (sample != null && DeckStatsCalculator.isBasicLand(sample)) continue;
+        List<DeckCardEntity> cards = deck.getCards().stream()
+                .filter(Objects::nonNull)
+                .filter(c -> DeckCards.boardOf(c) != CardCategory.MAYBE_BOARD)
+                .toList();
+        DeckCards.copiesByCard(cards).forEach((name, count) -> {
+            int limit = DeckCards.copyLimit(cards, name, MAX_COPIES);
+            if (count <= limit) return;
             violations.add(new ValidationViolationDto(
                     "four_of",
-                    e.getKey() + " appears " + e.getValue() + " times — max " + MAX_COPIES + " of any non-basic card",
-                    e.getKey(),
+                    limit == MAX_COPIES
+                            ? name + " appears " + count + " times — max " + MAX_COPIES + " of any non-basic card"
+                            : name + " appears " + count + " times — its own text allows at most " + limit,
+                    name,
                     ValidationSeverity.ERROR));
-        }
-    }
-
-    private DeckCardEntity sampleByName(DeckEntity deck, String name) {
-        if (deck.getCards() == null) return null;
-        return deck.getCards().stream()
-                .filter(c -> name.equals(c.getName()))
-                .findFirst()
-                .orElse(null);
+        });
     }
 }

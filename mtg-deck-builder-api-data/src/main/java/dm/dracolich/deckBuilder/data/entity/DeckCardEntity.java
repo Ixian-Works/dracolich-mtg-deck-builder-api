@@ -32,6 +32,13 @@ public class DeckCardEntity {
     // Who painted the snapshot's art, for crediting it wherever the art is shown. Null on cards
     // saved before it was snapshotted; adding the card to that board again fills it in.
     private String artist;
+    // The card's own limit on copies, from the library: any number (Relentless Rats), or at most
+    // max_in_deck (Seven Dwarves, seven). Both null on most cards, and on entries saved before they
+    // were snapshotted, which are judged by the format's own limit until added again.
+    @Field("any_number_in_deck")
+    private Boolean anyNumberInDeck;
+    @Field("max_in_deck")
+    private Integer maxInDeck;
     private Integer count; // quantity on deck - must be 1 for commander decks
     @Field("card_category")
     private CardCategory cardCategory; // null if commander
